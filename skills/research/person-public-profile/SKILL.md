@@ -1,0 +1,148 @@
+---
+name: person-public-profile
+description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), then outputs Chinese final report (v3.1) via assistant message—no .md/.docx file. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
+version: 1.2.1
+author: hermes-hq
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  hermes:
+    tags: [person, public-profile, osint, 人物公开资料, 公开资料核查, 未核实, 原文链接, maigret, 自主规划]
+    related_skills: [person-relation-tag-query, entity-library-query, org-relation-query]
+---
+
+# 人物公开资料核查写报（person-public-profile）
+
+## 核心目标（本仓库唯一业务）
+
+让模型：
+
+1. **自主规划节点** → `xw_submit_plan(steps=...)`（计划不写死在代码）  
+2. **自主修改节点状态** → 每阶段 `xw_phase_done(phase_code=...)`（进度写入 MySQL `xw_task_phase`）  
+3. **完成成报** → 按最终成报模板 v3.1 输出中文报告正文（助手消息入库；**不**另存 `.md` / `.docx`）
+
+用户输入**人物姓名**（及可选社媒链接）。无社交链接则自行搜索；搜不到则跳过社媒管线，走公开网页检索后仍须成报。
+
+成报格式：[references/report-template.md](references/report-template.md)（对齐 hermes-hq 最终成报 v3.1）。  
+采集降级：[references/osint-tactics.md](references/osint-tactics.md)。
+
+## 粗进度规划（必须先做 · 模型自主）
+
+1. **立刻**调用 `xw_submit_plan`，**必须传 `steps`**（`phase_code` / `phase_name` / `seq`）。  
+2. **禁止** `use_default` 或空 `steps`。  
+3. 可按任务增删/改名/合并步骤；有社交线索时建议覆盖下方七步能力；**无社交时可在提交计划时省略** `main_account` / `maigret` / `account_confirm` / `posts`，或提交后快速 `phase_done` 带过（状态记 `done` 即可，备注写 skipped 原因）。  
+4. 每完成一阶段 → `xw_phase_done(phase_code=...)`。  
+5. **撰写收尾**：先单独 `xw_phase_done`（撰写码常见 `report`），**不夹带终稿**；工具返回后再输出完整中文成报；终稿为最后一条助手消息，**禁止再调工具**，禁止速览/概论。
+
+若任务仍为 `auto`：先 `xw_set_skill(skill_name=person-public-profile)`，再执行规划。
+
+### 规划示例（可改写；可因无社交而缩短）
+
+```json
+{
+  "steps": [
+    {"phase_code": "analyze", "phase_name": "分析（判断是否有/能否搜到社交链接）", "seq": 1},
+    {"phase_code": "main_account", "phase_name": "主账号采集", "seq": 2},
+    {"phase_code": "maigret", "phase_name": "maigret跨平台发现", "seq": 3},
+    {"phase_code": "account_confirm", "phase_name": "账号认定", "seq": 4},
+    {"phase_code": "public_web", "phase_name": "公开网页检索", "seq": 5},
+    {"phase_code": "posts", "phase_name": "认定发文采集", "seq": 6},
+    {"phase_code": "report", "phase_name": "公开资料报告生成", "seq": 7}
+  ]
+}
+```
+
+无社交示例（允许）：`analyze` → `public_web` → `report`。
+
+### 社交链接分支
+
+| 情况 | 做法 |
+|------|------|
+| 已提供社交链接 | 校验后走主账号 → maigret → 认定 → 公开网页 → 发文 → 成报 |
+| 未提供 | `analyze` **必须自行搜索**（工具白名单见下） |
+| 搜到 | 冻结链接后走社媒管线 |
+| 搜不到 | 省略/带过社媒相关步 → **`public_web` 为主路径** → 成报；第七章账号认定写明未见可靠社交账号 |
+
+禁止：无链接仍编造主页；搜不到社交就停止写报。
+
+禁止在未 `xw_submit_plan` 成功前大规模检索或写终稿。
+
+### `analyze` 阶段工具硬约束（强制）
+
+本阶段只做一件事：判断任务是否已有社交链接；若无，则**搜索**能否找到可靠社交主页。
+
+**仅允许：**
+
+- `web_search`（及同义网页搜索工具，如 firecrawl 的 search）
+- **browser** 类工具（如 `browser_navigate` / `browser_snapshot` / `browser_click` 等本机已启用的浏览器工具）
+
+**明确禁止（analyze 阶段）：**
+
+- `terminal` / shell / `curl` / 自写爬虫脚本
+- `write_file` + 本地浏览器脚本绕道
+- maigret / twitter MCP 深采 / identity-mcp（这些留给后续阶段）
+
+用户已提供社交链接时：`analyze` 只做校验与冻结字段，**不要**为搜链接调用 `terminal`。  
+搜不到：写明原因 → `phase_done(analyze)` → 按分支跳过社媒管线。
+
+## When to Use
+
+「人物公开资料 / 公开资料核查 / 人物核查报告 / person-public-profile」，或给出姓名要按模板写报。
+
+## 分析阶段冻结字段
+
+| 字段 | 说明 |
+|------|------|
+| `seed_name` | 用户姓名 |
+| `social_links_from_user` | 任务是否自带社交链接 |
+| `social_links_found` | 是否拿到可靠链接 |
+| `seed_links` | 链接列表；没有则空 |
+| `skip_social_pipeline` | true 时跳过社媒管线 |
+| `aka_note` | 曾用名/异写；无则「未发现」 |
+
+照片：成报时有可核验 http(s) 图才输出图+来源，否则**整段省略**（不在冻结表强制写照片说明）。
+
+## 各阶段建议工具
+
+| phase | 允许 / 建议工具 |
+|-------|------------------|
+| `analyze` | **仅** `web_search` + **browser**；**禁止 terminal** |
+| `main_account` | twitter 主页；其它主页 firecrawl；短链可用 terminal `curl -sI -L`（本阶段才允许） |
+| `maigret` | maigret（Claimed 须抽验） |
+| `account_confirm` | 交叉互指；firecrawl / browser |
+| `public_web` | firecrawl（主）；可选 org-mcp / identity-mcp / browser |
+| `posts` | 仅已认定账号；twitter 发文等；原文链接 |
+| `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
+
+无结果写「未核实」或「未获取可核实信息」，不编造。
+
+## 硬规则（最终成报 v3.1）
+
+1. 第一行：`# {姓名} 公开资料核查报告`；八章 `##`；小节 `### （一）`；并列用 `1.` `2.`。  
+2. 固定项不可删并；缺源写「未核实」/「未获取可核实信息」。  
+3. 禁止编造账号、同名拼家庭、估算经济、无据推断政治立场。  
+4. 事实与推断分开。  
+5. 照片：有合法 URL 才输出；否则整段省略。  
+6. 第七章三点：身份核验 / 账号认定 / 综合结论。  
+7. 第六章：关注点 = 归纳 + 发文/公开表达作证（含链接）。  
+8. 成报只经助手消息 → MySQL（`answer_markdown` 字段存正文）；**禁止另存文件**；禁止管线元叙述。  
+9. 节点状态以 MySQL `xw_task_phase` 为准（`xw_submit_plan` / `xw_phase_done`），不依赖其它本地 DB 流程表。
+
+## 建议执行顺序
+
+```
+- [ ] analyze（无链接则仅用 web_search/browser 搜；禁止 terminal；仍无则 skip_social）
+- [ ] main_account / maigret / account_confirm（可省略或快速 phase_done）
+- [ ] public_web（必做）
+- [ ] posts（仅认定账号；可省略）
+- [ ] report：phase_done → 输出成报正文并停止
+```
+
+## Verification Checklist
+
+- [ ] 已自主 `xw_submit_plan`；各步已 `xw_phase_done`（跳过步可为 done + 备注）
+- [ ] `analyze` 未使用 `terminal`；搜社交仅用 `web_search` / browser
+- [ ] 无社交时已搜索或已走 public_web 主路径
+- [ ] 先 `phase_done(report)` 再成报；其后无工具
+- [ ] 成报符合 v3.1：标题、八章、七章三点、照片规则、缺源口径
+- [ ] 未另存 `.md` / `.docx`；节点进度在 MySQL `xw_task_phase`

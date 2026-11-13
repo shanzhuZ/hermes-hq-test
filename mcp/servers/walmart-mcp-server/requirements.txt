@@ -1,0 +1,7 @@
+fastmcp>=2.0.0
+beautifulsoup4>=4.12.0
+python-dotenv>=1.0.0
+curl_cffi>=0.7.0
+requests>=2.31.0
+# Walmart 使用 PerimeterX 防护，必须依赖 UC 浏览器过盾（无头模式会被识别）
+seleniumbase>=4.30.0

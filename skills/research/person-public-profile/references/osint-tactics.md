@@ -1,0 +1,78 @@
+# person-public-profile 实战技巧（采集降级与软命中甄别）
+
+本文件沉淀人物公开资料写报可复用的采集/甄别技巧。模型按阶段自选工具；无社交链接时以公开网页检索为主路径。
+
+## 0. 无社交链接时的搜索与降级（`analyze` 专用）
+
+**工具白名单（强制）**：只允许 `web_search`（或 firecrawl search）与 **browser** 工具。  
+**禁止**：`terminal` / `curl` / 本地脚本调 Chrome、maigret、twitter 深采、identity-mcp（均不属于 analyze）。
+
+1. 任务未给社交主页：用姓名 + 职位/机构关键词，经 `web_search` 找候选；需要打开结果页时用 browser。
+2. 找到可互指的 X/LinkedIn 等 → 写入 `seed_links`，`phase_done(analyze)` 后进入主账号 / maigret / 认定 / 发文。
+3. 搜不到可靠社交链接 → `skip_social_pipeline=true`，**不要**空跑主账号与发文；进入 `public_web` 用讲者页、官网、新闻等补信息后写报。
+
+> 短链 `curl` 展开、maigret 抽验等 **terminal** 用法仅允许在 `main_account` / `maigret` 等后续阶段，不得出现在 `analyze`。
+
+## 1. t.co 短链展开（发现跨平台入口 · 非 analyze）
+
+推特主页 `url` 字段与简介中的 t.co 链接：
+
+```bash
+for u in "<t.co链接1>" "<t.co链接2>"; do echo "=== $u ==="; curl -sI -L --max-time 20 "$u" | grep -iE "^(location|HTTP/)" | head -5; done
+```
+
+- 读 `location:` 即可；比 Firecrawl / 整页抽取更快更稳。
+- 常直接暴露官网、会议页、Telegram 等跨平台入口，可作身份互指依据。
+
+## 2. maigret "Claimed" 软命中甄别
+
+简单模式 `Claimed` 仅表示页面返回 200，大量为占位/软 200。抽验不过一律 low / 待核实，禁止写「同一人」。
+
+```bash
+# GitHub：404 / 空 = 不存在
+curl -s --max-time 15 "https://api.github.com/users/<username>" | head -c 300
+# Telegram：无 <title> = 无效或受限
+curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>"
+```
+
+同名 Facebook / 微博等：展示名相似不等于本人；粉丝量级与简介明显仿冒的只进待核实或不纳入。
+
+## 3. 机构页 / 讲者页 / 教育页浅采
+
+优先级建议：
+
+1. 用户提供的 LinkedIn / X 主页（twitter MCP 等）
+2. 雇主研究院 / 公司官方人物或研究所介绍页（firecrawl）
+3. 行业会议讲者页（常含公开肖像、学历一句话、外链 LinkedIn）
+4. 公开会议 PDF / 校友名录（firecrawl 或直接下载文本）
+
+约定：
+
+- 只采公开可见字段；失败写原因，换下一来源，不编造。
+- 讲者页与机构页互指（同名 + 同机构 + 链到同一 LinkedIn）可支撑 high 置信身份关联。
+- 学位年份以学校/会议原始材料为准；材料不足则「仍建议以学校原始档案复核」。
+
+浏览器降级（firecrawl TLS/超时失败时）：`browser_navigate` 打开目标 URL，用 snapshot / console 抽取可见文本与外链；仍失败则该来源标暂无。
+
+## 4. X/Twitter 发文采样（立场与公开表达）
+
+- 用 twitter MCP 拉主页与近期帖；每条保留原文链接。
+- 「提及中国的行业研究」单独标注为研究议题，**不得**升格为对华政治立场。
+- 粉丝/关注数为快照，终稿须注明会变化。
+
+## 5. 人员库辅助（identity-mcp）
+
+- 可用于姓名消歧或补公开履历线索；库无命中不代表人物不存在。
+- 库字段与网页冲突时：以可核验公开网页为准，并在来源节并列。
+
+## 6. 照片位（成报 v3.1）
+
+- 有可核验本人图片的 **http(s) URL** 才在文首输出 Markdown 图 +「照片来源：…｜URL」。
+- 没有则**整段省略**（禁止「暂无照片」、占位框、同名他人图）。
+- 人脉节：无公开照片写「未获取」，不嵌不相关图。
+
+## 7. 家庭 / 经济 / 污点
+
+- 家庭：无权威公开来源 → 整项「未核实」；禁止同名新闻拼接。
+- 经济：无申报/可靠披露 → 「未核实」；禁止按职级估算收入。
+- 污点：限定「本次公开检索范围」；无可靠判决/处罚则如实写未发现，并声明非全历史证明。

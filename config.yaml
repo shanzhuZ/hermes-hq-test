@@ -1,0 +1,483 @@
+model:
+  # DeepSeek V4：官方 ID 为 deepseek-v4-flash / deepseek-v4-pro（无 deepseek-v4 单名）
+  default: deepseek-v4-flash
+  provider: deepseek
+  base_url: https://api.deepseek.com
+  # 备用主模型：大数据自建 DeepSeek（内网直连，见下方 providers.dsv4-dspark）
+  #   default: dsv4-dspark
+  #   provider: custom:dsv4-dspark
+  #   base_url: http://172.200.200.4:7000/v1
+providers:
+  dsv4-dspark:
+    name: 大数据
+    base_url: http://172.200.200.4:7000/v1
+    default_model: dsv4-dspark
+    discover_models: true
+agent:
+  max_turns: 100
+  verbose: false
+mcp_servers:
+  weibo:
+    enabled: true
+    command: D:/environment/python/Scripts/mcp-server-weibo.exe
+    args:
+      - stdio
+    env:
+      WEIBO_COOKIE: ${WEIBO_COOKIE}
+      NO_PROXY: '*.weibo.cn,weibo.cn,m.weibo.cn,passport.weibo.cn,visitor.passport.weibo.cn,localhost,127.0.0.1'
+      HTTP_PROXY: ''
+      HTTPS_PROXY: ''
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  weixin_search:
+    enabled: true
+    command: D:/environment/python/Scripts/weixin_search_mcp.exe
+    args:
+      - --transport
+      - stdio
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  weixin_read:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/weixin-read-mcp/src/server.py
+    env:
+      PATH: C:/Users/zhr/.url-md/bin;${PATH}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  trends_hub:
+    enabled: true
+    command: D:/environment/node/node_cache/mcp-trends-hub.cmd
+    args: []
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 120
+  bilibili:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/bilibili-mcp-server/server.py
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  reddit:
+    enabled: true
+    command: D:/environment/node/node_cache/reddit-mcp-buddy.cmd
+    args: []
+    env:
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  firecrawl:
+    enabled: true
+    command: D:/environment/node/node_cache/firecrawl-mcp.cmd
+    args: []
+    env:
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  playwright:
+    enabled: false
+    command: D:/environment/node/node_cache/playwright-mcp.cmd
+    args:
+      - --timeout-navigation
+      - '300000'
+      - --timeout-action
+      - '120000'
+    env:
+      PLAYWRIGHT_MCP_PROXY_SERVER: ${HTTPS_PROXY}
+    supports_parallel_tool_calls: true
+    timeout: 600
+    connect_timeout: 180
+  brightdata:
+    enabled: false
+    url: ${BRIGHTDATA_MCP_URL}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  apify:
+    enabled: true
+    command: D:/environment/node/node_cache/actors-mcp-server.cmd
+    args:
+      - --actors
+      - headlessagent/facebook-profile-post-scraper,clockworks/tiktok-scraper,apify/instagram-scraper,vujeen/telegram-channel-scraper,knotless_cadence/github-profile-scraper
+    env:
+      APIFY_TOKEN: ${APIFY_TOKEN}
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      NO_PROXY: api.apify.com,apify.com,.apify.com
+      no_proxy: api.apify.com,apify.com,.apify.com
+    supports_parallel_tool_calls: false
+    timeout: 600
+    connect_timeout: 120
+  maigret:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/maigret-mcp-server/server.py
+    env:
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      MAIGRET_REPORTS_DIR: D:/hermes-xw/mcp/data/maigret-reports
+      MAIGRET_PERSONA_GATE: '0'
+      MAIGRET_PROXY: ${HTTPS_PROXY}
+      MAIGRET_DEFAULT_TIMEOUT: '300'
+      MAIGRET_MAX_TIMEOUT: '300'
+    supports_parallel_tool_calls: false
+    timeout: 360
+    connect_timeout: 120
+  es-search:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/es-search/server.py
+    env:
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      ES_HOST: ${ES_HOST}
+      ES_USERNAME: ${ES_USERNAME}
+      ES_PASSWORD: ${ES_PASSWORD}
+    supports_parallel_tool_calls: true
+    timeout: 120
+    connect_timeout: 30
+  identity-mcp:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/identity-mcp-server/run_identity_mcp.py
+    cwd: D:/hermes-xw/mcp/servers/identity-mcp-server
+    env:
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      ES_HOST: ${ES_HOST}
+      ES_USERNAME: ${ES_USERNAME}
+      ES_PASSWORD: ${ES_PASSWORD}
+      IDENTITY_INDEX: dw_identity_info_lk_country_wise_new_all
+    supports_parallel_tool_calls: true
+    timeout: 120
+    connect_timeout: 120
+  org-mcp:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/org-mcp-server/run_org_mcp.py
+    cwd: D:/hermes-xw/mcp/servers/org-mcp-server
+    env:
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      ES_HOST: ${ES_HOST}
+      ES_USERNAME: ${ES_USERNAME}
+      ES_PASSWORD: ${ES_PASSWORD}
+      ORG_INDEX: dw_org_info_lk_company
+    supports_parallel_tool_calls: true
+    timeout: 120
+    connect_timeout: 120
+  twitter:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/twitter-mcp-server/run_twitter_mcp.py
+    env:
+      TWITTER_COOKIES: C:/Users/zhr/.config/twitter-mcp/cookies.json
+      TWITTER_PROXY: ${HTTPS_PROXY}
+      TWITTER_PERSONA_TOOLS: '0'
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 600
+    connect_timeout: 60
+    tools:
+      include:
+        - get_tweet
+        - get_tweet_replies
+        - search_tweets
+        - search_user
+        - get_user_info
+        - get_user_tweets
+        - get_user_followers
+        - get_user_following
+        - get_trends
+        - get_timeline
+  ocr:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/ocr-mcp-server/run_ocr_mcp.py
+    env:
+      TESSERACT_CMD: C:/Program Files/Tesseract-OCR/tesseract.exe
+      TESSDATA_PREFIX: D:/hermes-xw/mcp/servers/ocr-mcp-server/tessdata
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: '1'
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 120
+    connect_timeout: 120
+  youtube:
+    enabled: true
+    command: C:/nvm4w/nodejs/node.exe
+    args:
+      - D:/hermes-xw/mcp/servers/youtube-mcp-server/dist/stdio-main.js
+    env:
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY}
+      YOUTUBE_COLLECT_MODE: '1'
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 180
+    tools:
+      include:
+        - search-videos
+        - get-channel-stats
+        - analyze-channel-videos
+        - get-video-stats
+        - get-video-transcript
+  world_intel:
+    enabled: true
+    command: D:/environment/python/Scripts/world-intel-mcp.exe
+    args: []
+    env:
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      ACLED_ACCESS_TOKEN: ${ACLED_ACCESS_TOKEN}
+      NASA_FIRMS_API_KEY: ${NASA_FIRMS_API_KEY}
+      EIA_API_KEY: ${EIA_API_KEY}
+      FRED_API_KEY: ${FRED_API_KEY}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+      OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID}
+      OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET}
+      WORLD_INTEL_LOG_LEVEL: INFO
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: '1'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 90
+  ebay_browse:
+    enabled: false
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/ebay-browse-mcp/server.py
+    env:
+      EBAY_CLIENT_ID: ${EBAY_CLIENT_ID}
+      EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET}
+      EBAY_MARKETPLACE: ${EBAY_MARKETPLACE}
+      EBAY_ENV: ${EBAY_ENV}
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_ebay
+        - get_item_details
+  etsy:
+    enabled: false
+    command: C:/nvm4w/nodejs/node.exe
+    args:
+      - D:/hermes-xw/mcp/servers/etsy-mcp-server/build/index.js
+    env:
+      ETSY_API_KEY: ${ETSY_API_KEY}
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_listings
+        - get_listing_details
+        - get_shop_by_name
+        - get_shop_listings
+        - search_shops
+        - get_trending_listings
+        - get_shop_reviews
+  etsy-crawler:
+    enabled: false
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/etsy-crawler-mcp/server.py
+    env:
+      ETSY_DATA_DIR: D:/hermes-xw/mcp/data/etsy
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_etsy_crawler
+        - get_etsy_product_details_crawler
+        - get_etsy_shop_info_crawler
+  redbubble:
+    enabled: false
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/redbubble-mcp-server/server.py
+    env:
+      REDBUBBLE_DATA_DIR: D:/hermes-xw/mcp/data/redbubble
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_redbubble
+        - get_product_details
+        - get_artist_info
+  teepublic:
+    enabled: false
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/teepublic-mcp-server/server.py
+    env:
+      TEEPUBLIC_DATA_DIR: D:/hermes-xw/mcp/data/teepublic
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_teepublic
+        - get_teepublic_product_details
+        - get_teepublic_artist_info
+  zazzle:
+    enabled: false
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/zazzle-mcp-server/server.py
+    env:
+      ZAZZLE_DATA_DIR: D:/hermes-xw/mcp/data/zazzle
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - search_zazzle
+        - get_zazzle_product_details
+        - get_zazzle_store_info
+  walmart:
+    enabled: false
+    # Walmart 需有头浏览器过 PerimeterX（无头必被拦）。这里把服务跑进 WSL 的 Ubuntu，
+    # 由 Xvfb 提供虚拟显示，从而不占用 Windows 桌面、不弹浏览器窗口。
+    # 数据目录放在 /mnt/d 下，Windows 侧的 image-analysis MCP 才能读到下载的图片；
+    # 客户端会自动把返回的 /mnt/d/... 路径回译成 D:\... 形式。
+    command: wsl.exe
+    args:
+      - -d
+      - Ubuntu
+      - -u
+      - root
+      - --
+      - bash
+      - -lc
+      - >-
+        cd /mnt/d/hermes-xw/mcp/servers/walmart-mcp-server &&
+        export WALMART_DATA_DIR=/mnt/d/hermes-xw/mcp/data/walmart &&
+        export http_proxy=http://127.0.0.1:7897 https_proxy=http://127.0.0.1:7897 &&
+        export PYTHONUTF8=1 PYTHONIOENCODING=utf-8 FASTMCP_SHOW_SERVER_BANNER=false &&
+        exec xvfb-run -a --server-args='-screen 0 1920x1080x24'
+        /opt/collect-venv/bin/python server.py
+    # 备用：回退到 Windows 本机运行（需真实桌面，会弹出浏览器窗口）
+    #   command: D:/environment/python/python.exe
+    #   args:
+    #     - D:/hermes-xw/mcp/servers/walmart-mcp-server/server.py
+    #   env:
+    #     WALMART_DATA_DIR: D:/hermes-xw/mcp/data/walmart
+    # 浏览器为单例资源，工具调用必须串行
+    supports_parallel_tool_calls: false
+    timeout: 300
+    connect_timeout: 60
+    tools:
+      include:
+        - search_walmart
+        - get_walmart_product_details
+        - get_walmart_seller_info
+  image-analysis:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-xw/mcp/servers/image-analysis-mcp/server.py
+    env:
+      PERPLEXITY_API_KEY: ${PERPLEXITY_API_KEY}
+      PERPLEXITY_API_URL: ${PERPLEXITY_API_URL}
+      PPLX_VISION_MODEL: ${PPLX_VISION_MODEL}
+      HTTP_PROXY: ${HTTP_PROXY}
+      HTTPS_PROXY: ${HTTPS_PROXY}
+      ALL_PROXY: ${HTTPS_PROXY}
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+    tools:
+      include:
+        - analyze_image
+        - audit_china_sensitivity
+        - batch_analyze_images
+onboarding:
+  seen:
+    tool_progress_prompt: true
+
+# 过程入库插件（Hook 直连 MySQL；终稿也由 Hook 写）
+plugins:
+  enabled:
+    - xw-ingest

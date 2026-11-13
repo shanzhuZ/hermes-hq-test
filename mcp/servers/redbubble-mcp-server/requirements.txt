@@ -1,0 +1,7 @@
+mcp>=1.27.0
+requests>=2.32.0
+curl_cffi>=0.7.0
+beautifulsoup4>=4.12.0
+python-dotenv>=1.0.0
+# Cloudflare 托管挑战自动过盾（唤起 UC 浏览器点击 Turnstile 勾选框）
+seleniumbase>=4.47.0

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""
+hermes-xw Twitter MCP 启动器：仅注入 HTTP 代理，启动上游 twikit-mcp。
+
+- 不导入、不注册任何画像/persona 工具
+- 对 get_user_by_screen_name / get_user_by_id 做一次瞬态重试（空错误/超时常见）
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+# 新版 twitter_mcp.server 在 import 时强制读 OAuth 四元组；
+# cookie/twikit 模式实际不使用它们，给占位即可。
+os.environ.setdefault("CONSUMER_KEY", "cookie-mode")
+os.environ.setdefault("CONSUMER_SECRET", "cookie-mode")
+os.environ.setdefault("ACCESS_TOKEN", "cookie-mode")
+os.environ.setdefault("ACCESS_TOKEN_SECRET", "cookie-mode")
+
+from twitter_mcp._vendor.twikit import Client
+from twitter_mcp._vendor.twikit.errors import NotFound, TooManyRequests
+
+
+def _configure_windows_stdio_utf8() -> None:
+    if os.name != "nt":
+        return
+    os.environ.setdefault("PYTHONUTF8", "1")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    os.environ.setdefault("FASTMCP_SHOW_SERVER_BANNER", "false")
+    for stream in (sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if reconf:
+            try:
+                reconf(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def _resolve_proxy() -> str | None:
+    for key in ("TWITTER_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"):
+        val = (os.environ.get(key) or "").strip()
+        if val:
+            return val
+    return None
+
+
+def _is_transient_twikit_error(exc: BaseException) -> bool:
+    if isinstance(exc, (NotFound, TooManyRequests)):
+        return False
+    msg = (str(exc) or "").strip().lower()
+    if not msg:
+        return True
+    return any(
+        k in msg
+        for k in ("timeout", "timed out", "connection", "temporarily", "502", "503", "reset")
+    )
+
+
+def _wrap_with_one_retry(coro_fn):
+    async def _wrapped(*args, **kwargs):
+        try:
+            return await coro_fn(*args, **kwargs)
+        except Exception as first:
+            if not _is_transient_twikit_error(first):
+                raise
+            await asyncio.sleep(1.5)
+            return await coro_fn(*args, **kwargs)
+
+    return _wrapped
+
+
+def _patch_get_client() -> None:
+    import twitter_mcp.server as srv
+
+    proxy = _resolve_proxy()
+    cookies_path = srv.COOKIES_PATH
+
+    async def _get_client() -> Client:
+        cookies = json.loads(cookies_path.read_text(encoding="utf-8"))
+        client = Client("en", proxy=proxy)
+        client.set_cookies(
+            {"auth_token": cookies["auth_token"], "ct0": cookies["ct0"]}
+        )
+        client.get_user_by_screen_name = _wrap_with_one_retry(client.get_user_by_screen_name)  # type: ignore[method-assign]
+        client.get_user_by_id = _wrap_with_one_retry(client.get_user_by_id)  # type: ignore[method-assign]
+        return client
+
+    srv._get_client = _get_client  # type: ignore[method-assign]
+
+
+def _patch_get_user_tweets_media() -> None:
+    """增强 get_user_tweets：附带 media_types / has_video。"""
+    import logging
+
+    import twitter_mcp.server as srv
+    from mcp.server.fastmcp.tools.base import Tool
+
+    log = logging.getLogger("twitter-data-only")
+
+    async def get_user_tweets(screen_name: str, count: int = 100) -> str:
+        """Get recent tweets from a specific user（含媒体类型）。
+
+        Args:
+            screen_name: Twitter username (without @).
+            count: Number of tweets to fetch（默认/下限 100）。
+        """
+        try:
+            count = int(count or 100)
+        except (TypeError, ValueError):
+            count = 100
+        count = max(100, count)
+        client = await srv._get_client()
+        user = await client.get_user_by_screen_name(screen_name)
+        tweets = await client.get_user_tweets(user.id, tweet_type="Tweets", count=count)
+        result = []
+        for t in tweets:
+            media_types: list[str] = []
+            has_video = False
+            try:
+                media = getattr(t, "media", None) or []
+                for m in media:
+                    mtype = getattr(m, "type", None) or (
+                        m.get("type") if isinstance(m, dict) else None
+                    )
+                    if mtype:
+                        media_types.append(str(mtype))
+                        if str(mtype).lower() in {"video", "animated_gif"}:
+                            has_video = True
+            except Exception:
+                pass
+            result.append(
+                {
+                    "id": t.id,
+                    "text": t.full_text,
+                    "created_at": str(t.created_at),
+                    "likes": t.favorite_count,
+                    "retweets": t.retweet_count,
+                    "media_types": media_types,
+                    "has_media": bool(media_types),
+                    "has_video": has_video,
+                }
+            )
+        return srv._dumps(result)
+
+    try:
+        srv.mcp.remove_tool("get_user_tweets")
+    except Exception as exc:
+        log.warning("remove_tool get_user_tweets: %s", exc)
+    try:
+        srv.mcp.add_tool(get_user_tweets)
+        log.info("已注册增强版 get_user_tweets（含 has_video）")
+    except Exception as exc:
+        log.warning("add_tool get_user_tweets 失败: %s", exc)
+        try:
+            tool = Tool.from_function(get_user_tweets)
+            srv.mcp._tool_manager._tools["get_user_tweets"] = tool
+            log.info("已手动写入 ToolManager get_user_tweets")
+        except Exception as exc2:
+            log.warning("挂接 get_user_tweets 失败: %s", exc2)
+
+
+def main() -> None:
+    _configure_windows_stdio_utf8()
+    _patch_get_client()
+    _patch_get_user_tweets_media()
+    from twitter_mcp.server import main as twikit_main
+
+    twikit_main()
+
+
+if __name__ == "__main__":
+    main()

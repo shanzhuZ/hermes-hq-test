@@ -1,0 +1,169 @@
+{
+  "seller_id": "8351",
+  "internal_seller_id": "6B7631CF91D0426FA063C94FB287A57E",
+  "url": "https://www.walmart.com/seller/8351",
+  "display_name": "thebookpros",
+  "registered_name": "SuperBookDeals",
+  "seller_type": "EXTERNAL",
+  "about": "We are dedicated to providing customers around the world with the widest selection of books, DVDs, and CDs at the absolute lowest price. Since 1991, we have worked every day to serve our customers with state-of-the-art technology and world class service.",
+  "contact": {
+    "email": "walmart-cr-150@channelreply.net",
+    "phone": "8002722855",
+    "country_code": "+1"
+  },
+  "address": {
+    "address1": "10490 Little Patuxent Pkwy",
+    "address2": "Suite 600",
+    "city": "Columbia",
+    "state": "MD",
+    "postal_code": "21044",
+    "country": "US"
+  },
+  "rating": 4.460711887172599,
+  "review_count": 4467,
+  "logo_url": "https://i5.walmartimages.com/asr/eac2ed7e-f66a-4c8c-bd11-cb9c5912d6c3.a377a560743aa213086964d5f1f6ef4c.png",
+  "banner_url": null,
+  "status": "ACTIVE",
+  "total_products_on_page": 15,
+  "products": [
+    {
+      "item_id": "18049812937",
+      "title": "Theo of Golden, (Hardcover) $25.04",
+      "url": "https://www.walmart.com/ip/Theo-of-Golden-Hardcover-9781668236567/18049812937?athcpid=18049812937&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/edd0e44c-4215-4ca0-87f5-3c6efd9bd26c.360276b8f4ec36f069aab21ed9670c14.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$25.04",
+      "currency": "USD",
+      "local_image": "D:\\hermes-xw\\mcp\\servers\\walmart-mcp-server\\data\\images\\seller_8351_20260828_144103\\product_18049812937.jpg"
+    },
+    {
+      "item_id": "20664829",
+      "title": "George R. R. Martin's a Game of Thrones 5-Book Boxed Set (Song of Ice and Fire Series): A Game of Thrones, a Clash of Kings, a Storm of Swords, a Feast for Crows, and a Dance with Dragons (Paperback) $45.36",
+      "url": "https://www.walmart.com/ip/George-R-R-Martin-s-Game-Thrones-5-Book-Boxed-Set-Song-Ice-Fire-Series-Game-Thrones-Clash-Kings-Storm-Swords-Feast-Crows-Dance-Dragons-Paperback-9780345535528/20664829?athcpid=20664829&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/seo/George-R-R-Martin-s-Game-Thrones-5-Book-Boxed-Set-Song-Ice-Fire-Series-Game-Thrones-Clash-Kings-Storm-Swords-Feast-Crows-Dance-Dragons-Paperback-9780_b02fa03b-a21a-424f-9363-9c63298584dd_1.3a84fe1531d66b49a180e5afa23c65e0.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$45.36",
+      "currency": "USD",
+      "local_image": "D:\\hermes-xw\\mcp\\servers\\walmart-mcp-server\\data\\images\\seller_8351_20260828_144103\\product_20664829.jpg"
+    },
+    {
+      "item_id": "13595365499",
+      "title": "Game Changer (Paperback) $16.36",
+      "url": "https://www.walmart.com/ip/Game-Changers-Game-Changer-Book-1-Paperback-9781335534620/13595365499?athcpid=13595365499&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/4bda6d58-33ef-4b4f-bb23-b898864be64a.f754346ea5ace5f9ac4fd82ea484c6e6.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$16.36",
+      "currency": "USD",
+      "local_image": "D:\\hermes-xw\\mcp\\servers\\walmart-mcp-server\\data\\images\\seller_8351_20260828_144103\\product_13595365499.jpg"
+    },
+    {
+      "item_id": "18014572137",
+      "title": "Theo of Golden: A Novel (Paperback) $17.27",
+      "url": "https://www.walmart.com/ip/Theo-of-Golden-Paperback-9781668236512/18014572137?athcpid=18014572137&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/8b04a134-d1f7-45d0-96a0-64450caca2ad.96f3614201dd75a64624b3acda0d7c1a.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$17.27",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "17843117757",
+      "title": "Rosalina's Storybook (Hardcover) $20.69",
+      "url": "https://www.walmart.com/ip/Rosalina-apos-s-Storybook-Hardcover-9781506754901/17843117757?athcpid=17843117757&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/21ca6027-3fb9-4265-989e-9bc8721f591c.0c6326c6cf32040d40677df233c03def.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$20.69",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "584319652",
+      "title": "Project Hail Mary: A Novel $25.41",
+      "url": "https://www.walmart.com/ip/Project-Hail-Mary-Hardcover-9780593135204/584319652?athcpid=584319652&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/452b095e-6b17-499a-9215-9a4865167c6d.dfab1b4b37afa405bf8380c53f4ae650.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$25.41",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "5455078641",
+      "title": "Wild Dark Shore: A Novel (Hardcover) $23.14",
+      "url": "https://www.walmart.com/ip/Wild-Dark-Shore-A-Novel-9781250827951/5455078641?athcpid=5455078641&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/1647e7d4-2554-40ae-93d5-ec6f9dcd3847.09174fbb918f1a08096d37fed7f0334a.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$23.14",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "14717273913",
+      "title": "He Sees You When You're Sleeping: A Naughty or Nice Novel (Paperback) $16.65",
+      "url": "https://www.walmart.com/ip/He-Sees-You-When-You-apos-re-Sleeping-Paperback-9780063433953/14717273913?athcpid=14717273913&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/2840126b-1193-4c58-af24-d0883ebdcd9e.d8e3f22aebfcefd8e61a9f9c91b909bf.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$16.65",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "5029139982",
+      "title": "The Story Orchestra: The Story Orchestra: Peter and the Wolf : Press the note to hear Prokofiev's music (Hardcover) $22.26 Was $24.99",
+      "url": "https://www.walmart.com/ip/The-Story-Orchestra-The-Story-Orchestra-Peter-and-the-Wolf-Press-the-note-to-hear-Prokofiev-s-music-Hardcover-9780711294172/5029139982?athcpid=5029139982&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/0edf60fe-918b-4058-a319-ba7f48a0bc74.a96324b952880de4789aa7c9784e5e44.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$22.26",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "46129224",
+      "title": "Teach Yourself to Play Guitar Chords - A Quick and Easy Introduction for Beginners (Book/Online Audio), (Paperback) $13.59",
+      "url": "https://www.walmart.com/ip/Teach-Yourself-to-Play-Guitar-Chords-A-Quick-and-Easy-Introduction-for-Beginners-Book-Online-Audio-Paperback-9781495016912/46129224?athcpid=46129224&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/8088170f-801f-4a47-8636-0c4f1ae9baf0.7dbff6dd27f511f23b76d64faca2bc7b.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$13.59",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "13222186",
+      "title": "Suzuki Violin School: Suzuki Violin School, Vol 5: Violin Part (Paperback) $14.91 6.5 ¢/lb",
+      "url": "https://www.walmart.com/ip/Suzuki-Violin-School-Suzuki-Violin-School-Vol-5-Violin-Part-Paperback-9780739060735/13222186?athcpid=13222186&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/seo/Suzuki-Violin-School-Suzuki-Violin-School-Vol-5-Violin-Part-Paperback-9780739060735_cd04783b-d874-4157-beb5-cd05291d97d8.39dbe5c147da6fa6924b50745ddb0799.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$14.91",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "876188044",
+      "title": "Ultimate Princess Boxed Set of 12 Little Golden Books (Disney Princess) (Hardcover) $54.82",
+      "url": "https://www.walmart.com/ip/Ultimate-Princess-Boxed-Set-of-12-Little-Golden-Books-Disney-Princess-Hardcover-9780736442435/876188044?athcpid=876188044&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/f95f0aaf-e7d8-49d3-a44c-a61cce209883.b899f86beb8da3c995118eb885446f60.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$54.82",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "56089891",
+      "title": "The Story of Easter: A Christian Easter Book for Kids $9.49",
+      "url": "https://www.walmart.com/ip/The-Story-of-Easter-A-Christian-Easter-Book-for-Kids/56089891?athcpid=56089891&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/9a6da16c-e42e-458a-ab59-26063f4d44d7.6a82810319844bd05693f70d77af99ad.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$9.49",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "5308030712",
+      "title": "The Correspondent: A Novel (Hardcover) $22.54",
+      "url": "https://www.walmart.com/ip/The-Correspondent-Hardcover-9780593798430/5308030712?athcpid=5308030712&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/68d92294-9c9d-4ba5-b6cf-ffcee222bdef.0b53b6d941b7134a31b9e778488f4894.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$22.54",
+      "currency": "USD",
+      "local_image": null
+    },
+    {
+      "item_id": "10745460",
+      "title": "Complete Chronicles of Conan $56.52",
+      "url": "https://www.walmart.com/ip/The-Complete-Chronicles-Of-Conan-9780575077669/10745460?athcpid=10745460&athpgid=DiscoveryPageSeller&athcgid=null&athznid=mtsi&athieid=v0&athstid=CS020&athguid=UHOeLnFaV-L_KHRPuoHd-PlXLUObntEPpV_D&athancid=null&athena=true&selectedSellerId=8351",
+      "image_url": "https://i5.walmartimages.com/asr/ccc63fd7-4bc8-4e25-a4e8-9c63dfc3aedd.1009214c7804dd911c1b858655992646.jpeg?odnHeight=576&odnWidth=576&odnBg=FFFFFF",
+      "price": "$56.52",
+      "currency": "USD",
+      "local_image": null
+    }
+  ],
+  "storage": {
+    "json_path": null,
+    "images_dir": "D:\\hermes-xw\\mcp\\servers\\walmart-mcp-server\\data\\images\\seller_8351_20260828_144103"
+  }
+}
