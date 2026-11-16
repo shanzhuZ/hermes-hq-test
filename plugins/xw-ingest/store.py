@@ -510,12 +510,14 @@ def save_tool_event(
     tool_output: Any = None,
     status: str = "success",
     duration_ms: Optional[int] = None,
-) -> None:
+) -> Optional[int]:
+    """写入工具审计；返回 xw_tool_event.id（便于业务表关联）。"""
     if not task_id or not tool_call_id or not tool_name:
-        return
+        return None
     args_s = _as_text(tool_args, 20000)
     out_s = _as_text(tool_output, 50000)
-    db.execute(
+    tcid = tool_call_id[:64]
+    row_id = db.execute_returning_id(
         """
         INSERT INTO xw_tool_event
             (task_id, tool_call_id, tool_name, mcp_server, tool_args, tool_output, status, duration_ms)
@@ -531,7 +533,7 @@ def save_tool_event(
         """,
         (
             task_id,
-            tool_call_id[:64],
+            tcid,
             tool_name[:128],
             (mcp_server or "")[:128] or None,
             args_s,
@@ -540,6 +542,155 @@ def save_tool_event(
             duration_ms,
         ),
     )
+    if row_id:
+        return row_id
+    found = db.fetch_one(
+        "SELECT id FROM xw_tool_event WHERE tool_call_id=%s LIMIT 1",
+        (tcid,),
+    )
+    return int(found["id"]) if found and found.get("id") is not None else None
+
+
+def _conf_to_decimal(conf: Any) -> Optional[float]:
+    if conf is None:
+        return None
+    if isinstance(conf, (int, float)):
+        return float(conf)
+    if isinstance(conf, str):
+        m = {"high": 0.9, "medium": 0.6, "low": 0.3}
+        if conf.lower() in m:
+            return m[conf.lower()]
+        try:
+            return float(conf)
+        except ValueError:
+            return None
+    return None
+
+
+def save_profile_row(row: Dict[str, Any]) -> None:
+    db.execute(
+        """
+        INSERT INTO collect_profiles
+          (task_id, platform, account_id, account_handle, display_name, bio, avatar_url,
+           profile_url, follower_count, following_count, content_count, verified,
+           visibility, collect_status, tool_output_id, tool_call_id, raw_json)
+        VALUES
+          (%(task_id)s, %(platform)s, %(account_id)s, %(account_handle)s, %(display_name)s,
+           %(bio)s, %(avatar_url)s, %(profile_url)s, %(follower_count)s, %(following_count)s,
+           %(content_count)s, %(verified)s, %(visibility)s, %(collect_status)s,
+           %(tool_output_id)s, %(tool_call_id)s, %(raw_json)s)
+        ON DUPLICATE KEY UPDATE
+          display_name=VALUES(display_name), bio=VALUES(bio), avatar_url=VALUES(avatar_url),
+          profile_url=VALUES(profile_url), follower_count=VALUES(follower_count),
+          following_count=VALUES(following_count), content_count=VALUES(content_count),
+          verified=VALUES(verified), collect_status=VALUES(collect_status),
+          tool_output_id=COALESCE(VALUES(tool_output_id), tool_output_id),
+          tool_call_id=COALESCE(VALUES(tool_call_id), tool_call_id),
+          raw_json=VALUES(raw_json),
+          collected_at=NOW(3)
+        """,
+        row,
+    )
+
+
+def save_post_rows(rows: List[Dict[str, Any]]) -> int:
+    n = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        db.execute(
+            """
+            INSERT INTO collect_posts
+              (task_id, platform, account_id, content_id, content_type, parent_content_id,
+               title, content_text, content_url, published_at, view_count, like_count,
+               comment_count, repost_count, media_json, text_truncated,
+               tool_output_id, tool_call_id, raw_json)
+            VALUES
+              (%(task_id)s,%(platform)s,%(account_id)s,%(content_id)s,%(content_type)s,
+               %(parent_content_id)s,%(title)s,%(content_text)s,%(content_url)s,%(published_at)s,
+               %(view_count)s,%(like_count)s,%(comment_count)s,%(repost_count)s,
+               %(media_json)s,%(text_truncated)s,%(tool_output_id)s,%(tool_call_id)s,%(raw_json)s)
+            ON DUPLICATE KEY UPDATE
+              content_text=VALUES(content_text), view_count=VALUES(view_count),
+              like_count=VALUES(like_count), comment_count=VALUES(comment_count),
+              repost_count=VALUES(repost_count), media_json=VALUES(media_json),
+              raw_json=VALUES(raw_json),
+              tool_output_id=COALESCE(VALUES(tool_output_id), tool_output_id),
+              tool_call_id=COALESCE(VALUES(tool_call_id), tool_call_id),
+              published_at=COALESCE(VALUES(published_at), published_at)
+            """,
+            row,
+        )
+        n += 1
+    return n
+
+
+def save_candidate_rows(rows: List[Dict[str, Any]]) -> int:
+    n = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        evidence = row.get("evidence_json")
+        raw = row.get("raw_json")
+        db.execute(
+            """
+            INSERT INTO cross_platform_candidates
+              (task_id, platform, account_id, account_handle, confidence, evidence_json,
+               match_strategy, status, raw_json, tool_output_id, tool_call_id)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE
+              account_handle=COALESCE(VALUES(account_handle), account_handle),
+              confidence=COALESCE(VALUES(confidence), confidence),
+              evidence_json=VALUES(evidence_json),
+              match_strategy=COALESCE(VALUES(match_strategy), match_strategy),
+              status=VALUES(status),
+              raw_json=VALUES(raw_json),
+              tool_output_id=COALESCE(VALUES(tool_output_id), tool_output_id),
+              tool_call_id=COALESCE(VALUES(tool_call_id), tool_call_id)
+            """,
+            (
+                row["task_id"],
+                row["platform"],
+                str(row["account_id"])[:128],
+                row.get("account_handle"),
+                _conf_to_decimal(row.get("confidence")),
+                db.json_dumps(evidence) if evidence is not None else None,
+                row.get("match_strategy", "unknown"),
+                row.get("status", "candidate"),
+                db.json_dumps(raw) if raw is not None else None,
+                row.get("tool_output_id"),
+                row.get("tool_call_id"),
+            ),
+        )
+        n += 1
+    return n
+
+
+def persist_normalized(task_id: str, result_data: Dict[str, Any]) -> Dict[str, int]:
+    """把 normalizer 输出写入业务表。"""
+    stats = {"profiles": 0, "posts": 0, "candidates": 0}
+    if not task_id or not isinstance(result_data, dict):
+        return stats
+    for row in result_data.get("profiles") or []:
+        if isinstance(row, dict) and row.get("account_id"):
+            row = {**row, "task_id": task_id}
+            save_profile_row(row)
+            stats["profiles"] += 1
+    posts = result_data.get("posts") or []
+    if posts:
+        fixed = []
+        for row in posts:
+            if isinstance(row, dict) and row.get("content_id"):
+                fixed.append({**row, "task_id": task_id})
+        stats["posts"] = save_post_rows(fixed)
+    cands = result_data.get("candidates") or []
+    if cands:
+        fixed = []
+        for row in cands:
+            if isinstance(row, dict) and row.get("platform") and row.get("account_id"):
+                fixed.append({**row, "task_id": task_id})
+        stats["candidates"] = save_candidate_rows(fixed)
+    return stats
 
 
 def upsert_hits(task_id: str, skill_name: str, hits: List[Dict[str, Any]]) -> int:

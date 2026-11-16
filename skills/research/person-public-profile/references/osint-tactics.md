@@ -2,13 +2,39 @@
 
 本文件沉淀人物公开资料写报可复用的采集/甄别技巧。模型按阶段自选工具；无社交链接时以公开网页检索为主路径。
 
-## 0. 无社交链接时的搜索与降级（`analyze` 专用）
+## 0. 平台采集工具优先级（`main_account` / `posts` / 补采强制）
 
-**工具白名单（强制）**：只允许 `web_search`（或 firecrawl search）与 **browser** 工具。  
-**禁止**：`terminal` / `curl` / 本地脚本调 Chrome、maigret、twitter 深采、identity-mcp（均不属于 analyze）。
+遇到推特、YouTube、微博等**有专用 MCP**的平台时：
+
+| 顺序 | 手段 | 何时用 |
+|------|------|--------|
+| 1 | **平台 MCP** | 默认首选。先 `tool_search`/`tool_describe` 确认真实工具名再调 |
+| 2 | **Apify** | 无专用 MCP，或 MCP 报错/空结果后 |
+| 3 | **Firecrawl** | 1+2 都失败，或目标是普通网页（非社媒 API 场景） |
+| 4 | **browser / terminal** | 末位；analyze 禁止 terminal |
+
+常见平台对照（本机启用时）：
+
+| 平台 | 优先 MCP / 工具方向 |
+|------|---------------------|
+| X / Twitter | twitter MCP（主页 + 发文） |
+| YouTube | youtube MCP |
+| 微博 | weibo MCP |
+| Bilibili | bilibili MCP |
+| Reddit | reddit MCP |
+| 跨平台用户名探测 | maigret MCP |
+| Instagram / TikTok / Facebook / Telegram / GitHub | 通常无专用 MCP → **Apify** → firecrawl |
+
+禁止模式（曾出错）：已给 `https://x.com/...`，却因「tool_search 一时没搜到」直接 `firecrawl_scrape`。正确做法：按 twitter / x / get_user 等关键词再搜工具，或 `tool_describe` 已知 MCP 名；确认不可用后再降级。
+
+## 0.1 无社交链接时的搜索与降级（`analyze` 专用）
+
+**工具白名单（强制）**：只允许 `web_search`（或 firecrawl **search**）与 **browser** 工具。  
+**禁止**：`terminal` / `curl` / 本地脚本、maigret、twitter/youtube 等平台深采、identity-mcp（均不属于 analyze）。  
+**说明**：analyze 只用搜索定位链接；拿到链接后进入 `main_account` 再按 §0 走 MCP 优先。
 
 1. 任务未给社交主页：用姓名 + 职位/机构关键词，经 `web_search` 找候选；需要打开结果页时用 browser。
-2. 找到可互指的 X/LinkedIn 等 → 写入 `seed_links`，`phase_done(analyze)` 后进入主账号 / maigret / 认定 / 发文。
+2. 找到可互指的 X/LinkedIn 等 → 写入 `seed_links`，`phase_done(analyze)` 后进入主账号 / maigret / 认定 / 发文（主页采集按 §0）。
 3. 搜不到可靠社交链接 → `skip_social_pipeline=true`，**不要**空跑主账号与发文；进入 `public_web` 用讲者页、官网、新闻等补信息后写报。
 
 > 短链 `curl` 展开、maigret 抽验等 **terminal** 用法仅允许在 `main_account` / `maigret` 等后续阶段，不得出现在 `analyze`。
@@ -41,7 +67,7 @@ curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>
 
 优先级建议：
 
-1. 用户提供的 LinkedIn / X 主页（twitter MCP 等）
+1. 用户提供的社交主页：**先按 §0 走平台 MCP**（X→twitter MCP 等），不要先 firecrawl
 2. 雇主研究院 / 公司官方人物或研究所介绍页（firecrawl）
 3. 行业会议讲者页（常含公开肖像、学历一句话、外链 LinkedIn）
 4. 公开会议 PDF / 校友名录（firecrawl 或直接下载文本）
@@ -56,7 +82,7 @@ curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>
 
 ## 4. X/Twitter 发文采样（立场与公开表达）
 
-- 用 twitter MCP 拉主页与近期帖；每条保留原文链接。
+- **必须优先** twitter MCP 拉主页与近期帖；MCP 失败再 Apify/firecrawl；每条保留原文链接。
 - 「提及中国的行业研究」单独标注为研究议题，**不得**升格为对华政治立场。
 - 粉丝/关注数为快照，终稿须注明会变化。
 

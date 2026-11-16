@@ -137,7 +137,7 @@ def on_post_tool_call(
         ).hexdigest()[:24])
         failed = (status or "").lower() in ("error", "failed", "blocked") or bool(error_message)
 
-        store.save_tool_event(
+        event_id = store.save_tool_event(
             task_id=xw_task,
             tool_call_id=tcid,
             tool_name=tool_name,
@@ -151,6 +151,32 @@ def on_post_tool_call(
             return
         if tool_name in ("xw_submit_plan", "xw_phase_done", "xw_set_skill"):
             return
+
+        # 工具返回 → 字段映射 → collect_* 业务表（与编排无关）
+        try:
+            from .normalizers import dispatch as norm_dispatch
+            from .normalizers.base import infer_mcp_server, normalize_mcp_tool_name
+
+            ctx = {
+                "task_id": xw_task,
+                "tool_output_id": event_id,
+                "tool_call_id": tcid,
+                "tool_name": normalize_mcp_tool_name(tool_name),
+                "tool_args": args if isinstance(args, dict) else {},
+                "mcp_server": mcp_server or infer_mcp_server(tool_name) or "",
+            }
+            mapped = norm_dispatch(tool_name, result, ctx)
+            stats = store.persist_normalized(xw_task, mapped)
+            if any(stats.values()):
+                logger.info(
+                    "xw-ingest mapped tool=%s profiles=%s posts=%s candidates=%s",
+                    tool_name,
+                    stats.get("profiles"),
+                    stats.get("posts"),
+                    stats.get("candidates"),
+                )
+        except Exception as e:
+            logger.warning("xw-ingest normalize/persist skip: %s", e)
 
         hits = hit_builder.build_hits(tool_name, args, result, tcid)
         if hits:

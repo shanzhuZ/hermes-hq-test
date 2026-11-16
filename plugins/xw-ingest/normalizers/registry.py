@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+"""tool_name → normalizer 路由。"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Callable, Dict, Optional, Tuple
+
+from . import firecrawl, maigret, twitter, web_search, weibo, youtube
+from .base import empty_result, first_str, normalize_mcp_tool_name, unwrap_tool_payload
+
+logger = logging.getLogger(__name__)
+
+Handler = Callable[[Any, Dict[str, Any]], Dict[str, Any]]
+
+# tool_name -> (handler, kind)
+REGISTRY: Dict[str, Tuple[Handler, str]] = {
+    # Twitter MCP（若本机已启用）
+    "mcp_twitter_get_user_info": (twitter.normalize_profile, "profile"),
+    "mcp_twitter_get_user_tweets": (twitter.normalize_posts, "posts"),
+    # Maigret
+    "mcp_maigret_collect_accounts": (maigret.normalize_candidates, "candidates"),
+    "mcp_maigret_search_username": (maigret.normalize_candidates, "candidates"),
+    "mcp_maigret_search_usernames": (maigret.normalize_candidates, "candidates"),
+    # YouTube
+    "mcp_youtube_get_channel_stats": (youtube.normalize_profile, "profile"),
+    "mcp_youtube_analyze_channel_videos": (youtube.normalize_posts, "posts"),
+    # Weibo
+    "mcp_weibo_get_profile": (weibo.normalize_profile, "profile"),
+    "mcp_weibo_get_feeds": (weibo.normalize_posts, "posts"),
+    "mcp_weibo_get_user_feeds": (weibo.normalize_posts, "posts"),
+    "mcp_weibo_search_content": (weibo.normalize_posts, "posts"),
+    # 网页检索 → 候选
+    "web_search": (web_search.normalize_candidates, "candidates"),
+    "firecrawl_search": (web_search.normalize_candidates, "candidates"),
+    "mcp_firecrawl_firecrawl_search": (web_search.normalize_candidates, "candidates"),
+    "mcp_firecrawl_search": (web_search.normalize_candidates, "candidates"),
+    # firecrawl scrape（现网主账号常走这条，含 x-com provider）
+    "mcp_firecrawl_firecrawl_scrape": (firecrawl.normalize_scrape, "mixed"),
+    "mcp_firecrawl_scrape": (firecrawl.normalize_scrape, "mixed"),
+    "firecrawl_scrape": (firecrawl.normalize_scrape, "mixed"),
+}
+
+
+def resolve(tool_name: str) -> Optional[Tuple[Handler, str]]:
+    name = normalize_mcp_tool_name(tool_name)
+    if name in REGISTRY:
+        return REGISTRY[name]
+    # 宽松匹配
+    low = name.lower()
+    if "firecrawl" in low and "scrape" in low:
+        return firecrawl.normalize_scrape, "mixed"
+    if "web_search" in low or ("firecrawl" in low and "search" in low):
+        return web_search.normalize_candidates, "candidates"
+    if "maigret" in low and ("collect" in low or "search" in low):
+        return maigret.normalize_candidates, "candidates"
+    return None
+
+
+def _account_id_from_args(tool_args: Any) -> Optional[str]:
+    if not isinstance(tool_args, dict):
+        return None
+    return first_str(
+        tool_args.get("account_id"),
+        tool_args.get("user_id"),
+        tool_args.get("userId"),
+        tool_args.get("channel_id"),
+        tool_args.get("channelId"),
+        tool_args.get("uid"),
+        tool_args.get("screen_name"),
+        tool_args.get("username"),
+        tool_args.get("handle"),
+    )
+
+
+def dispatch(tool_name: str, raw: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
+    tool_name = normalize_mcp_tool_name(tool_name)
+    entry = resolve(tool_name)
+    if not entry:
+        return empty_result()
+    handler, _kind = entry
+    payload = unwrap_tool_payload(raw)
+    # 补 account_id 到 ctx，便于 posts 挂作者
+    if not ctx.get("account_id"):
+        aid = _account_id_from_args(ctx.get("tool_args"))
+        if aid:
+            ctx = {**ctx, "account_id": aid.lstrip("@")}
+    try:
+        out = handler(payload, ctx)
+        if not isinstance(out, dict):
+            return empty_result()
+        out.setdefault("profiles", [])
+        out.setdefault("posts", [])
+        out.setdefault("candidates", [])
+        out.setdefault("platforms", [])
+        return out
+    except Exception as exc:
+        logger.exception("normalizer 失败 tool=%s: %s", tool_name, exc)
+        return {**empty_result(), "error": str(exc)}

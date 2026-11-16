@@ -1,7 +1,7 @@
 ---
 name: person-public-profile
 description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), then outputs Chinese final report (v3.1) via assistant message—no .md/.docx file. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
-version: 1.2.1
+version: 1.2.2
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
@@ -24,7 +24,27 @@ metadata:
 用户输入**人物姓名**（及可选社媒链接）。无社交链接则自行搜索；搜不到则跳过社媒管线，走公开网页检索后仍须成报。
 
 成报格式：[references/report-template.md](references/report-template.md)（对齐 hermes-hq 最终成报 v3.1）。  
-采集降级：[references/osint-tactics.md](references/osint-tactics.md)。
+采集降级与工具优先级：[references/osint-tactics.md](references/osint-tactics.md)。
+
+## 采集工具优先级（全流程强制 · 除 analyze 白名单外）
+
+对**已识别平台**的主页/发文采集，必须按下列顺序，**禁止**一上来就用 firecrawl 硬刮有 MCP 的平台：
+
+1. **平台专用 MCP（最高优先）**  
+   例：X/Twitter → `twitter` MCP；YouTube → `youtube` MCP；微博 → `weibo` MCP；B 站 → `bilibili` MCP；Reddit → `reddit` MCP；跨平台发现 → `maigret` MCP。  
+   调用前可用 `tool_search` / `tool_describe` **确认工具名**；不得因搜了一轮没找到就断言「无 twitter MCP」。
+2. **Apify（无专用 MCP 或 MCP 明确失败时）**  
+   例：Instagram / TikTok / Facebook / Telegram / GitHub 等本机 Apify Actor。
+3. **Firecrawl**（search / scrape）  
+   仅当 1、2 均不可用、报错或返回空，或目标是**普通网页**（官网、新闻、讲者页）时使用。
+4. **browser / terminal**  
+   末位降级；`analyze` 阶段仍禁止 terminal；短链 `curl -sI -L` 仅 `main_account` 及之后允许。
+
+**硬约束：**
+
+- 用户已给 `x.com` / `twitter.com` / YouTube / 微博等链接时：`main_account` / `posts` **必须先调对应 MCP**，不得直接 `firecrawl_scrape` 该主页。  
+- MCP 失败（超时、鉴权、空结果）→ 在阶段备注写明原因 → 再降级 Apify → 再 firecrawl。  
+- `public_web` 采非社媒网页时，firecrawl 可作为首选；一旦落到社媒主页/发文 URL，仍回到本优先级。
 
 ## 粗进度规划（必须先做 · 模型自主）
 
@@ -106,12 +126,12 @@ metadata:
 
 | phase | 允许 / 建议工具 |
 |-------|------------------|
-| `analyze` | **仅** `web_search` + **browser**；**禁止 terminal** |
-| `main_account` | twitter 主页；其它主页 firecrawl；短链可用 terminal `curl -sI -L`（本阶段才允许） |
-| `maigret` | maigret（Claimed 须抽验） |
-| `account_confirm` | 交叉互指；firecrawl / browser |
-| `public_web` | firecrawl（主）；可选 org-mcp / identity-mcp / browser |
-| `posts` | 仅已认定账号；twitter 发文等；原文链接 |
+| `analyze` | **仅** `web_search` + **browser**；**禁止 terminal**；不做平台深采 |
+| `main_account` | **先平台 MCP**（X→twitter，YT→youtube，微博→weibo…）→ 失败再用 Apify → 再 firecrawl；短链可用 terminal `curl -sI -L` |
+| `maigret` | maigret MCP（Claimed 须抽验）；抽验可用 terminal |
+| `account_confirm` | 交叉互指；补采仍遵守 MCP→Apify→firecrawl |
+| `public_web` | 普通网页用 firecrawl/browser；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP |
+| `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接 |
 | `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
 
 无结果写「未核实」或「未获取可核实信息」，不编造。
@@ -142,6 +162,8 @@ metadata:
 
 - [ ] 已自主 `xw_submit_plan`；各步已 `xw_phase_done`（跳过步可为 done + 备注）
 - [ ] `analyze` 未使用 `terminal`；搜社交仅用 `web_search` / browser
+- [ ] 有 MCP 的平台（X/YouTube/微博等）主页与发文已**优先 MCP**，未无故直接 firecrawl
+- [ ] MCP 失败时备注原因后再降级 Apify / firecrawl
 - [ ] 无社交时已搜索或已走 public_web 主路径
 - [ ] 先 `phase_done(report)` 再成报；其后无工具
 - [ ] 成报符合 v3.1：标题、八章、七章三点、照片规则、缺源口径

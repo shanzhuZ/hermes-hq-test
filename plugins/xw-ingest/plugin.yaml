@@ -1,6 +1,6 @@
 name: xw-ingest
 version: "3.1.0"
-description: "人物公开资料写报过程入库 + xw_set_skill + 粗进度 xw_submit_plan/xw_phase_done"
+description: "人物公开资料写报过程入库 + 工具返回映射 collect_* + xw_set_skill/xw_submit_plan/xw_phase_done"
 author: hermes-xw
 requires_env:
   - HERMES_DB_HOST

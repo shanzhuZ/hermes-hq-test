@@ -100,3 +100,5 @@ CREATE TABLE IF NOT EXISTS xw_ingest_event (
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_task (task_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='历史 HTTP 回调幂等（可选）';
+
+-- 工具映射业务表见 sql/020_collect_tool_ingest.sql（collect_profiles / collect_posts / cross_platform_candidates）

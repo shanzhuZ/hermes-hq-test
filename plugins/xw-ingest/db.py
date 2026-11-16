@@ -137,6 +137,14 @@ def execute(sql: str, params: Optional[Tuple | Dict] = None) -> int:
             return int(cur.rowcount)
 
 
+def execute_returning_id(sql: str, params: Optional[Tuple | Dict] = None) -> int:
+    """INSERT 后返回 lastrowid；ON DUPLICATE 时可能为 0。"""
+    with transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, params or ())
+            return int(cur.lastrowid or 0)
+
+
 def fetch_one(sql: str, params: Optional[Tuple | Dict] = None) -> Optional[Dict[str, Any]]:
     with transaction() as conn:
         with conn.cursor() as cur:

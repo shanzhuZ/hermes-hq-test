@@ -1,0 +1,85 @@
+-- 工具返回映射入库：主页 / 发文 / 跨平台候选（对齐 hermes-xa 常用列，挂 xw_chat_task.task_id）
+-- 执行：对 hermes-hq-test 库跑本脚本（可重复执行）
+
+USE `hermes-hq-test`;
+
+CREATE TABLE IF NOT EXISTS collect_profiles (
+  id                   BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+  task_id              VARCHAR(64)   NOT NULL COMMENT '关联 xw_chat_task.task_id',
+  platform             VARCHAR(32)   NOT NULL COMMENT '平台标识',
+  account_id           VARCHAR(128)  NOT NULL COMMENT '平台内账号 ID',
+  account_handle       VARCHAR(256)  NULL     COMMENT '账号 @名或自定义 ID',
+  display_name         VARCHAR(256)  NULL     COMMENT '显示昵称',
+  bio                  TEXT          NULL     COMMENT '个人简介',
+  avatar_url           VARCHAR(512)  NULL     COMMENT '头像 URL',
+  profile_url          VARCHAR(512)  NULL     COMMENT '主页链接',
+  follower_count       BIGINT        NULL     COMMENT '粉丝数',
+  following_count      BIGINT        NULL     COMMENT '关注数',
+  content_count        BIGINT        NULL     COMMENT '内容总数',
+  verified             TINYINT(1)    NULL     COMMENT '是否认证：1/0',
+  visibility           VARCHAR(16)   NULL     COMMENT '可见性',
+  collect_status       VARCHAR(16)   NULL     COMMENT '采集状态 success/empty/partial/error',
+  tool_output_id       BIGINT        NULL     COMMENT '关联 xw_tool_event.id',
+  tool_call_id         VARCHAR(64)   NULL     COMMENT '关联 xw_tool_event.tool_call_id',
+  raw_json             JSON          NULL     COMMENT '平台原始 profile JSON',
+  collect_options_json JSON          NULL     COMMENT '采集条件 JSON',
+  metrics_json         JSON          NULL     COMMENT '平台特有指标',
+  extra_json           JSON          NULL     COMMENT '扩展字段',
+  collected_at         DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '采集时间',
+  UNIQUE KEY uk_task_account (task_id, platform, account_id),
+  KEY idx_task (task_id),
+  KEY idx_account (platform, account_id),
+  KEY idx_tool_call (tool_call_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人物主页快照（工具映射入库）';
+
+CREATE TABLE IF NOT EXISTS collect_posts (
+  id                BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+  task_id           VARCHAR(64)   NOT NULL COMMENT '关联任务 ID',
+  platform          VARCHAR(32)   NOT NULL COMMENT '平台标识',
+  account_id        VARCHAR(128)  NOT NULL COMMENT '发文作者账号 ID',
+  content_id        VARCHAR(128)  NOT NULL COMMENT '平台内内容唯一 ID',
+  content_type      VARCHAR(32)   NOT NULL DEFAULT 'post' COMMENT 'post/repost/video/article/comment',
+  parent_content_id VARCHAR(128)  NULL     COMMENT '父内容 ID',
+  title             VARCHAR(512)  NULL     COMMENT '标题',
+  content_text      TEXT          NULL     COMMENT '正文',
+  content_url       VARCHAR(512)  NULL     COMMENT '内容链接',
+  published_at      DATETIME(3)   NULL     COMMENT '发布时间',
+  view_count        BIGINT        NULL     COMMENT '浏览/播放量',
+  like_count        BIGINT        NULL     COMMENT '点赞数',
+  comment_count     BIGINT        NULL     COMMENT '评论数',
+  repost_count      BIGINT        NULL     COMMENT '转发数',
+  media_json        JSON          NULL     COMMENT '媒体列表',
+  metrics_json      JSON          NULL     COMMENT '扩展互动指标',
+  matched_keywords  JSON          NULL     COMMENT '命中关键词',
+  text_truncated    TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '正文是否截断',
+  tool_output_id    BIGINT        NULL     COMMENT '关联 xw_tool_event.id',
+  tool_call_id      VARCHAR(64)   NULL     COMMENT '关联 tool_call_id',
+  raw_json          JSON          NULL     COMMENT '平台原始内容 JSON',
+  extra_json        JSON          NULL     COMMENT '扩展字段',
+  created_at        DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '入库时间',
+  UNIQUE KEY uk_task_content (task_id, platform, content_id),
+  KEY idx_task (task_id),
+  KEY idx_account (platform, account_id),
+  KEY idx_published (task_id, published_at),
+  KEY idx_tool_call (tool_call_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='发文明细（工具映射入库）';
+
+CREATE TABLE IF NOT EXISTS cross_platform_candidates (
+  id               BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
+  task_id          VARCHAR(64)   NOT NULL COMMENT '关联任务 ID',
+  platform         VARCHAR(32)   NOT NULL COMMENT '候选平台',
+  account_id       VARCHAR(128)  NOT NULL COMMENT '平台内账号 ID 或 URL',
+  account_handle   VARCHAR(256)  NULL     COMMENT '账号展示名',
+  confidence       DECIMAL(5,4)  NULL     COMMENT '置信度 0～1',
+  evidence_json    JSON          NULL     COMMENT '匹配依据',
+  match_strategy   VARCHAR(64)   NULL     COMMENT 'maigret / web_search 等',
+  status           VARCHAR(16)   NOT NULL DEFAULT 'candidate' COMMENT 'candidate/excluded/weak',
+  raw_json         JSON          NULL     COMMENT '原始候选对象',
+  tool_output_id   BIGINT        NULL     COMMENT '关联 xw_tool_event.id',
+  tool_call_id     VARCHAR(64)   NULL     COMMENT '关联 tool_call_id',
+  created_at       DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '入库时间',
+  UNIQUE KEY uk_task_plat_account (task_id, platform, account_id),
+  KEY idx_task (task_id),
+  KEY idx_task_platform (task_id, platform),
+  KEY idx_tool_call (tool_call_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='跨平台候选账号（Maigret/网页检索映射）';
