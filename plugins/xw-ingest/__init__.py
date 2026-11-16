@@ -149,7 +149,13 @@ def on_post_tool_call(
         )
         if failed:
             return
-        if tool_name in ("xw_submit_plan", "xw_phase_done", "xw_set_skill"):
+        if tool_name in (
+            "xw_submit_plan",
+            "xw_phase_done",
+            "xw_set_skill",
+            "xw_add_phase_steps",
+            "xw_submit_tags",
+        ):
             return
 
         # 工具返回 → 字段映射 → collect_* 业务表（与编排无关）
@@ -270,6 +276,11 @@ def on_session_end(session_id: str = "", **_: Any) -> None:
         if assistant:
             store.save_answer(tid, assistant)
             logger.info("xw-ingest on_session_end 兜底 task=%s len=%d", tid, len(assistant))
+        # 会话结束仍有未完成 tag：有成报则强制收尾，避免任务挂起
+        row2 = store.get_task(tid)
+        if row2 and str(row2.get("status") or "") != "done" and row2.get("answer_markdown"):
+            if store.finalize_task_if_answered(tid):
+                logger.info("xw-ingest on_session_end finalize task=%s", tid)
     except db.DbError as e:
         logger.debug("xw-ingest session_end skip: %s", e)
     except Exception as e:
@@ -350,6 +361,66 @@ def _handle_phase_done(params: Dict[str, Any], **kwargs: Any) -> str:
         return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
 
 
+def _handle_add_phase_steps(params: Dict[str, Any], **kwargs: Any) -> str:
+    try:
+        check = _require_plan_task(**kwargs)
+        if not check.get("ok"):
+            return json.dumps(check, ensure_ascii=False)
+        task = check["task"]
+        steps = params.get("steps")
+        if isinstance(steps, str):
+            try:
+                steps = json.loads(steps)
+            except Exception:
+                steps = None
+        if not isinstance(steps, list) or not steps:
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "steps_required",
+                    "hint": "传入 steps=[{phase_code,phase_name,parent_code?,seq?},...]；何时追加、追加什么由模型决定",
+                },
+                ensure_ascii=False,
+            )
+        parent = str(params.get("parent_code") or params.get("parent") or "").strip() or None
+        out = store.add_phase_steps(str(task["task_id"]), steps, parent_code=parent)
+        return json.dumps(out, ensure_ascii=False, default=str)
+    except Exception as e:
+        logger.warning("xw_add_phase_steps failed: %s", e)
+        return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
+
+
+def _handle_submit_tags(params: Dict[str, Any], **kwargs: Any) -> str:
+    try:
+        check = _require_plan_task(**kwargs)
+        if not check.get("ok"):
+            return json.dumps(check, ensure_ascii=False)
+        task = check["task"]
+        tags = params.get("tags")
+        if isinstance(tags, str):
+            try:
+                tags = json.loads(tags)
+            except Exception:
+                tags = None
+        if not isinstance(tags, list) or not tags:
+            from .tag_dimensions import TAG_DIMENSIONS
+
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "tags_required",
+                    "hint": "传入 tags=[{dimension_code,value,confidence?,evidence?,source_url?},...]",
+                    "dimension_codes": sorted(TAG_DIMENSIONS.keys()),
+                },
+                ensure_ascii=False,
+            )
+        out = store.submit_tags(str(task["task_id"]), tags)
+        return json.dumps(out, ensure_ascii=False, default=str)
+    except Exception as e:
+        logger.warning("xw_submit_tags failed: %s", e)
+        return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
+
+
 def register(ctx) -> None:
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
@@ -426,7 +497,8 @@ def register(ctx) -> None:
             "name": "xw_phase_done",
             "description": (
                 "research Skill 粗进度：标记当前粗阶段完成，并自动激活下一步。"
-                "每完成一个计划步骤后调用一次；phase_code 须与 xw_submit_plan 中一致。"
+                "每完成一个计划步骤后调用一次；phase_code 须与 xw_submit_plan / xw_add_phase_steps 中一致。"
+                "若该节点下仍有 pending/running 子节点，会拒绝收口父节点。"
             ),
             "parameters": {
                 "type": "object",
@@ -447,9 +519,105 @@ def register(ctx) -> None:
         description="Mark a research skill phase done",
     )
 
+    ctx.register_tool(
+        name="xw_add_phase_steps",
+        toolset="xw_ingest",
+        schema={
+            "name": "xw_add_phase_steps",
+            "description": (
+                "运行中向 MySQL xw_task_phase 追加阶段节点（含子节点）。"
+                "仅负责入库；何时追加、追加什么由模型根据任务进展自行决定。"
+                "须先有 xw_submit_plan。可用于发文分平台、亲友分析等任意子步骤。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "parent_code": {
+                        "type": "string",
+                        "description": "可选：本批步骤默认挂到的父阶段 phase_code",
+                    },
+                    "steps": {
+                        "type": "array",
+                        "description": "要追加的步骤列表",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "phase_code": {"type": "string"},
+                                "phase_name": {"type": "string"},
+                                "parent_code": {
+                                    "type": "string",
+                                    "description": "可选；覆盖外层 parent_code",
+                                },
+                                "seq": {"type": "integer"},
+                            },
+                            "required": ["phase_code", "phase_name"],
+                        },
+                    },
+                },
+                "required": ["steps"],
+            },
+        },
+        handler=_handle_add_phase_steps,
+        description="Append phase steps (including child nodes) to MySQL",
+    )
+
+    from .tag_dimensions import TAG_DIMENSIONS
+
+    dim_list = ", ".join(sorted(TAG_DIMENSIONS.keys()))
+    ctx.register_tool(
+        name="xw_submit_tags",
+        toolset="xw_ingest",
+        schema={
+            "name": "xw_submit_tags",
+            "description": (
+                "成报后结构化打标：批量 upsert 到 MySQL xw_person_tag，供问答按筛选维度过滤。"
+                "须使用受控 dimension_code；value=yes/no/unknown；证据不足用 unknown，禁止硬猜。"
+                f"受控码：{dim_list}"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tags": {
+                        "type": "array",
+                        "description": "标签列表（建议覆盖全部受控维度）",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "dimension_code": {
+                                    "type": "string",
+                                    "description": "受控维度码",
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "description": "yes / no / unknown",
+                                },
+                                "confidence": {
+                                    "type": "string",
+                                    "description": "high / medium / low",
+                                },
+                                "evidence": {
+                                    "type": "string",
+                                    "description": "成报摘录或公开依据；unknown 时可写「公开资料未见」",
+                                },
+                                "source_url": {
+                                    "type": "string",
+                                    "description": "可选来源 URL",
+                                },
+                            },
+                            "required": ["dimension_code", "value"],
+                        },
+                    },
+                },
+                "required": ["tags"],
+            },
+        },
+        handler=_handle_submit_tags,
+        description="Upsert structured person tags for Q&A filtering",
+    )
+
     cfg = db._cfg()
     logger.info(
-        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done",
+        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done,xw_add_phase_steps,xw_submit_tags",
         cfg["user"],
         cfg["host"],
         cfg["port"],

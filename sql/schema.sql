@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS xw_task_phase (
   task_id             VARCHAR(64)  NOT NULL,
   phase_code          VARCHAR(64)  NOT NULL,
   phase_name          VARCHAR(128) NULL,
+  parent_code         VARCHAR(64)  NULL COMMENT '父阶段 phase_code；顶层为空',
   seq                 INT          NOT NULL DEFAULT 0,
   status              VARCHAR(32)  NOT NULL DEFAULT 'pending' COMMENT 'pending,running,done,skipped,failed',
   message             VARCHAR(512) NULL,
@@ -55,8 +56,9 @@ CREATE TABLE IF NOT EXISTS xw_task_phase (
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uk_task_phase (task_id, phase_code),
-  KEY idx_task_seq (task_id, seq)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务粗阶段';
+  KEY idx_task_seq (task_id, seq),
+  KEY idx_task_parent (task_id, parent_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务阶段（可含子节点）';
 
 CREATE TABLE IF NOT EXISTS xw_tool_event (
   id                  BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -101,4 +103,20 @@ CREATE TABLE IF NOT EXISTS xw_ingest_event (
   KEY idx_task (task_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='历史 HTTP 回调幂等（可选）';
 
+CREATE TABLE IF NOT EXISTS xw_person_tag (
+  id                  BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  task_id             VARCHAR(64)  NOT NULL COMMENT '关联 xw_chat_task.task_id',
+  dimension_code      VARCHAR(64)  NOT NULL COMMENT '受控维度码',
+  value               VARCHAR(16)  NOT NULL COMMENT 'yes/no/unknown',
+  confidence          VARCHAR(16)  NOT NULL DEFAULT 'low' COMMENT 'high/medium/low',
+  evidence            VARCHAR(1024) NULL COMMENT '成报摘录或公开依据',
+  source_url          VARCHAR(1024) NULL COMMENT '可选来源 URL',
+  created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_task_dim (task_id, dimension_code),
+  KEY idx_dim_value (dimension_code, value),
+  KEY idx_task (task_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人物成报结构化标签';
+
 -- 工具映射业务表见 sql/020_collect_tool_ingest.sql（collect_profiles / collect_posts / cross_platform_candidates）
+-- 打标迁移见 sql/022_xw_person_tag.sql

@@ -190,7 +190,7 @@ def list_phases(task_id: str) -> List[Dict[str, Any]]:
         return []
     return db.fetch_all(
         """
-        SELECT id, task_id, phase_code, phase_name, seq, status, message,
+        SELECT id, task_id, phase_code, phase_name, parent_code, seq, status, message,
                started_at, finished_at, created_at, updated_at
         FROM xw_task_phase
         WHERE task_id=%s
@@ -226,17 +226,30 @@ def submit_plan(task_id: str, steps: List[Dict[str, Any]], replace: bool = False
         if not code:
             continue
         name = str(raw.get("phase_name") or raw.get("name") or code).strip()
+        parent = str(raw.get("parent_code") or raw.get("parent") or "").strip() or None
         try:
             seq = int(raw.get("seq") if raw.get("seq") is not None else (i + 1))
         except Exception:
             seq = i + 1
-        norm.append({"phase_code": code[:64], "phase_name": name[:128], "seq": seq})
+        norm.append(
+            {
+                "phase_code": code[:64],
+                "phase_name": name[:128],
+                "parent_code": (parent[:64] if parent else None),
+                "seq": seq,
+            }
+        )
 
     if not norm:
         raise ValueError("steps 为空或无效")
 
     # 前插规划步（立刻 done）
-    plan_step = {"phase_code": "planning", "phase_name": "提交执行计划", "seq": 0}
+    plan_step = {
+        "phase_code": "planning",
+        "phase_name": "提交执行计划",
+        "parent_code": None,
+        "seq": 0,
+    }
     all_steps = [plan_step] + norm
 
     if replace and existing:
@@ -247,12 +260,13 @@ def submit_plan(task_id: str, steps: List[Dict[str, Any]], replace: bool = False
         db.execute(
             """
             INSERT INTO xw_task_phase
-                (task_id, phase_code, phase_name, seq, status, started_at, finished_at)
-            VALUES (%s, %s, %s, %s, %s,
+                (task_id, phase_code, phase_name, parent_code, seq, status, started_at, finished_at)
+            VALUES (%s, %s, %s, %s, %s, %s,
                     IF(%s='done', NOW(), NULL),
                     IF(%s='done', NOW(), NULL))
             ON DUPLICATE KEY UPDATE
                 phase_name=VALUES(phase_name),
+                parent_code=VALUES(parent_code),
                 seq=VALUES(seq),
                 status=VALUES(status),
                 updated_at=NOW()
@@ -261,6 +275,7 @@ def submit_plan(task_id: str, steps: List[Dict[str, Any]], replace: bool = False
                 task_id,
                 st["phase_code"],
                 st["phase_name"],
+                st.get("parent_code"),
                 st["seq"],
                 status,
                 status,
@@ -296,6 +311,99 @@ def submit_plan(task_id: str, steps: List[Dict[str, Any]], replace: bool = False
     }
 
 
+def _activate_phase(task_id: str, phase_code: str) -> None:
+    """激活目标阶段；若其下已有 pending 子节点，则父标 running，current 指向首个子节点。"""
+    db.execute(
+        """
+        UPDATE xw_task_phase
+        SET status='running', started_at=IFNULL(started_at, NOW()), updated_at=NOW()
+        WHERE task_id=%s AND phase_code=%s
+        """,
+        (task_id, phase_code),
+    )
+    first_child = db.fetch_one(
+        """
+        SELECT phase_code FROM xw_task_phase
+        WHERE task_id=%s AND parent_code=%s AND status='pending'
+        ORDER BY seq ASC, id ASC
+        LIMIT 1
+        """,
+        (task_id, phase_code),
+    )
+    if first_child:
+        child_code = str(first_child["phase_code"])
+        db.execute(
+            """
+            UPDATE xw_task_phase
+            SET status='running', started_at=IFNULL(started_at, NOW()), updated_at=NOW()
+            WHERE task_id=%s AND phase_code=%s
+            """,
+            (task_id, child_code),
+        )
+        set_current_phase(task_id, child_code)
+        return
+    set_current_phase(task_id, phase_code)
+
+
+def _pick_next_pending(task_id: str, done_code: str, done_parent: Optional[str]) -> Optional[Dict[str, Any]]:
+    """优先：同父未完成子节点 → 当前节点下挂的子节点 → 全局 pending（按 seq）。"""
+    # 1) 刚完成的是子节点：下一个同级兄弟
+    if done_parent:
+        sib = db.fetch_one(
+            """
+            SELECT phase_code, phase_name, seq, parent_code FROM xw_task_phase
+            WHERE task_id=%s AND parent_code=%s AND status='pending'
+            ORDER BY seq ASC, id ASC
+            LIMIT 1
+            """,
+            (task_id, done_parent),
+        )
+        if sib:
+            return sib
+        # 同级已齐：若父仍 pending/running，保持/回到父由模型 phase_done(父)
+        parent_row = db.fetch_one(
+            """
+            SELECT phase_code, phase_name, seq, parent_code, status FROM xw_task_phase
+            WHERE task_id=%s AND phase_code=%s LIMIT 1
+            """,
+            (task_id, done_parent),
+        )
+        if parent_row and str(parent_row.get("status") or "") in ("pending", "running"):
+            # 不自动把父标 done；若父还是 pending 则激活父，若已 running 则 current 指回父
+            return {
+                "phase_code": parent_row["phase_code"],
+                "phase_name": parent_row.get("phase_name"),
+                "seq": parent_row.get("seq"),
+                "parent_code": parent_row.get("parent_code"),
+                "_resume_parent": True,
+                "_parent_status": parent_row.get("status"),
+            }
+
+    # 2) 刚完成的是父/顶层：先激活其下挂子节点
+    child = db.fetch_one(
+        """
+        SELECT phase_code, phase_name, seq, parent_code FROM xw_task_phase
+        WHERE task_id=%s AND parent_code=%s AND status='pending'
+        ORDER BY seq ASC, id ASC
+        LIMIT 1
+        """,
+        (task_id, done_code),
+    )
+    if child:
+        return child
+
+    # 3) 其它 pending
+    return db.fetch_one(
+        """
+        SELECT phase_code, phase_name, seq, parent_code FROM xw_task_phase
+        WHERE task_id=%s AND status='pending'
+        ORDER BY seq ASC, id ASC
+        LIMIT 1
+        """,
+        (task_id,),
+    )
+
+
 def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, Any]:
     """当前步 done → 自动激活下一步 running；无下一步则 current_phase=finishing，等待成报正文。"""
     if not task_id or not phase_code:
@@ -303,13 +411,32 @@ def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, An
     code = phase_code.strip()[:64]
     row = db.fetch_one(
         """
-        SELECT id, status, seq FROM xw_task_phase
+        SELECT id, status, seq, parent_code FROM xw_task_phase
         WHERE task_id=%s AND phase_code=%s LIMIT 1
         """,
         (task_id, code),
     )
     if not row:
         return {"ok": False, "error": "phase_not_found", "phase_code": code}
+
+    # 父节点下仍有未终态子节点时，不允许直接 done 父节点
+    open_children = db.fetch_all(
+        """
+        SELECT phase_code, status FROM xw_task_phase
+        WHERE task_id=%s AND parent_code=%s AND status IN ('pending', 'running')
+        ORDER BY seq ASC, id ASC
+        """,
+        (task_id, code),
+    )
+    if open_children:
+        return {
+            "ok": False,
+            "error": "children_not_finished",
+            "phase_code": code,
+            "open_children": open_children,
+            "hint": "请先 xw_phase_done 各子节点，或先完成/跳过子步骤后再收口父节点",
+            "phases": list_phases(task_id),
+        }
 
     msg = (message or "")[:512] or None
     db.execute(
@@ -324,40 +451,325 @@ def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, An
         (msg, task_id, code),
     )
 
-    nxt = db.fetch_one(
-        """
-        SELECT phase_code, phase_name, seq FROM xw_task_phase
-        WHERE task_id=%s AND status='pending'
-        ORDER BY seq ASC, id ASC
-        LIMIT 1
-        """,
-        (task_id,),
-    )
+    done_parent = row.get("parent_code")
+    nxt = _pick_next_pending(task_id, code, str(done_parent) if done_parent else None)
     if nxt:
-        db.execute(
-            """
-            UPDATE xw_task_phase
-            SET status='running', started_at=IFNULL(started_at, NOW()), updated_at=NOW()
-            WHERE task_id=%s AND phase_code=%s
-            """,
-            (task_id, nxt["phase_code"]),
+        nxt_code = str(nxt["phase_code"])
+        if nxt.get("_resume_parent") and str(nxt.get("_parent_status") or "") == "running":
+            set_current_phase(task_id, nxt_code)
+            return {
+                "ok": True,
+                "done_phase": code,
+                "current_phase": nxt_code,
+                "next_phase_name": nxt.get("phase_name"),
+                "note": "同级子节点已齐，请 phase_done 父节点收口",
+                "phases": list_phases(task_id),
+            }
+        _activate_phase(task_id, nxt_code)
+        # _activate_phase 可能把 current 切到首个子节点
+        cur = (get_task(task_id) or {}).get("current_phase") or nxt_code
+        cur_row = next(
+            (p for p in list_phases(task_id) if str(p.get("phase_code")) == str(cur)),
+            None,
         )
-        set_current_phase(task_id, str(nxt["phase_code"]))
         return {
             "ok": True,
             "done_phase": code,
-            "current_phase": nxt["phase_code"],
-            "next_phase_name": nxt.get("phase_name"),
+            "current_phase": cur,
+            "next_phase_name": (cur_row or {}).get("phase_name") or nxt.get("phase_name"),
+            "phases": list_phases(task_id),
+        }
+
+    # 最后一阶段收口：若已有成报正文（常见于 report→tag），直接 mark_done
+    task_row = get_task(task_id) or {}
+    ans = str(task_row.get("answer_markdown") or "").strip()
+    if ans and code == "tag":
+        mark_done(task_id, ans)
+        set_current_phase(task_id, "done")
+        return {
+            "ok": True,
+            "done_phase": code,
+            "current_phase": "done",
+            "message": "打标完成，任务已收尾",
             "phases": list_phases(task_id),
         }
 
     set_current_phase(task_id, "finishing")
+    msg = "全部步骤已完成，请按最终成报模板输出中文报告正文（经助手消息入库，勿另存文件）"
+    if code == "report":
+        msg = (
+            "报告阶段已完成：请先输出 v3.1 中文成报正文；"
+            "若计划含 tag，成报后再 xw_submit_tags + xw_phase_done(tag)"
+        )
     return {
         "ok": True,
         "done_phase": code,
         "current_phase": "finishing",
-        "message": "全部步骤已完成，请按最终成报模板输出中文报告正文（经助手消息入库，勿另存文件）",
+        "message": msg,
         "phases": list_phases(task_id),
+    }
+
+
+def add_phase_steps(
+    task_id: str,
+    steps: List[Dict[str, Any]],
+    parent_code: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    运行中追加阶段节点（仅入库，不替模型决定业务）。
+    parent_code：可挂在已有父节点下；也可每步自带 parent_code。
+    """
+    if not task_id:
+        raise ValueError("task_id 为空")
+    if not steps or not isinstance(steps, list):
+        raise ValueError("steps 为空")
+
+    existing = list_phases(task_id)
+    if not existing:
+        return {
+            "ok": False,
+            "error": "plan_required",
+            "hint": "请先 xw_submit_plan，再追加子步骤",
+        }
+
+    by_code = {str(p.get("phase_code")): p for p in existing}
+    parent_global = (parent_code or "").strip()[:64] or None
+    if parent_global and parent_global not in by_code:
+        return {
+            "ok": False,
+            "error": "parent_not_found",
+            "parent_code": parent_global,
+            "phases": existing,
+        }
+
+    # 预计算默认 seq
+    max_seq_row = db.fetch_one(
+        "SELECT COALESCE(MAX(seq), 0) AS m FROM xw_task_phase WHERE task_id=%s",
+        (task_id,),
+    )
+    max_seq = int((max_seq_row or {}).get("m") or 0)
+
+    inserted: List[str] = []
+    skipped: List[Dict[str, Any]] = []
+    # 本批次内各 parent 下已分配的子序号（含库中已有）
+    child_seq_cursor: Dict[str, int] = {}
+
+    def _next_child_seq(parent: str) -> int:
+        if parent not in child_seq_cursor:
+            try:
+                pseq = int((by_code.get(parent) or {}).get("seq") or 0)
+            except Exception:
+                pseq = 0
+            cnt_row = db.fetch_one(
+                """
+                SELECT COUNT(*) AS c FROM xw_task_phase
+                WHERE task_id=%s AND parent_code=%s
+                """,
+                (task_id, parent),
+            )
+            child_seq_cursor[parent] = pseq * 1000 + int((cnt_row or {}).get("c") or 0)
+        child_seq_cursor[parent] += 1
+        return child_seq_cursor[parent]
+
+    for raw in steps:
+        if not isinstance(raw, dict):
+            continue
+        code = str(raw.get("phase_code") or raw.get("code") or "").strip()
+        if not code:
+            continue
+        code = code[:64]
+        if code in by_code:
+            skipped.append({"phase_code": code, "reason": "already_exists"})
+            continue
+        name = str(raw.get("phase_name") or raw.get("name") or code).strip()[:128]
+        parent = str(raw.get("parent_code") or raw.get("parent") or parent_global or "").strip() or None
+        if parent:
+            parent = parent[:64]
+            if parent not in by_code:
+                return {
+                    "ok": False,
+                    "error": "parent_not_found",
+                    "parent_code": parent,
+                    "phase_code": code,
+                    "phases": list_phases(task_id),
+                }
+        seq: Optional[int] = None
+        if raw.get("seq") is not None:
+            try:
+                seq = int(raw.get("seq"))
+            except Exception:
+                seq = None
+        if seq is None:
+            if parent:
+                seq = _next_child_seq(parent)
+            else:
+                max_seq += 1
+                seq = max_seq
+
+        db.execute(
+            """
+            INSERT INTO xw_task_phase
+                (task_id, phase_code, phase_name, parent_code, seq, status)
+            VALUES (%s, %s, %s, %s, %s, 'pending')
+            """,
+            (task_id, code, name, parent, seq),
+        )
+        inserted.append(code)
+        by_code[code] = {
+            "phase_code": code,
+            "phase_name": name,
+            "parent_code": parent,
+            "seq": seq,
+            "status": "pending",
+        }
+        if seq > max_seq:
+            max_seq = seq
+
+    # 若父节点正在 running，且其下尚无 running 子节点，则激活第一个新挂的 pending 子节点
+    activated = None
+    if parent_global:
+        prow = by_code.get(parent_global) or {}
+        # refresh parent status from DB
+        prow = db.fetch_one(
+            "SELECT status FROM xw_task_phase WHERE task_id=%s AND phase_code=%s",
+            (task_id, parent_global),
+        ) or {}
+        if str(prow.get("status") or "") == "running":
+            running_child = db.fetch_one(
+                """
+                SELECT phase_code FROM xw_task_phase
+                WHERE task_id=%s AND parent_code=%s AND status='running'
+                LIMIT 1
+                """,
+                (task_id, parent_global),
+            )
+            if not running_child and inserted:
+                first_new = inserted[0]
+                _activate_phase(task_id, first_new)
+                activated = first_new
+
+    phases = list_phases(task_id)
+    logger.info(
+        "add_phase_steps task=%s inserted=%s skipped=%s activated=%s",
+        task_id,
+        inserted,
+        skipped,
+        activated,
+    )
+    return {
+        "ok": True,
+        "task_id": task_id,
+        "inserted": inserted,
+        "skipped": skipped,
+        "activated": activated,
+        "current_phase": (get_task(task_id) or {}).get("current_phase"),
+        "phases": phases,
+    }
+
+
+def has_open_tag_phase(task_id: str) -> bool:
+    """计划中仍有未完成的 tag 打标阶段。"""
+    if not task_id:
+        return False
+    row = db.fetch_one(
+        """
+        SELECT id FROM xw_task_phase
+        WHERE task_id=%s AND phase_code='tag' AND status IN ('pending', 'running')
+        LIMIT 1
+        """,
+        (task_id,),
+    )
+    return bool(row)
+
+
+def list_person_tags(task_id: str) -> List[Dict[str, Any]]:
+    if not task_id:
+        return []
+    return db.fetch_all(
+        """
+        SELECT id, task_id, dimension_code, value, confidence, evidence, source_url,
+               created_at, updated_at
+        FROM xw_person_tag
+        WHERE task_id=%s
+        ORDER BY dimension_code ASC, id ASC
+        """,
+        (task_id,),
+    )
+
+
+def submit_tags(task_id: str, tags: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    成报后结构化打标：受控维度 upsert 到 xw_person_tag。
+    仅入库；取值须 yes/no/unknown，证据不足用 unknown。
+    """
+    from .tag_dimensions import TAG_CONFIDENCE, TAG_DIMENSIONS, TAG_VALUES, is_known_dimension
+
+    if not task_id:
+        raise ValueError("task_id 为空")
+    if not tags or not isinstance(tags, list):
+        raise ValueError("tags 为空")
+
+    upserted: List[str] = []
+    skipped: List[Dict[str, Any]] = []
+    for raw in tags:
+        if not isinstance(raw, dict):
+            continue
+        code = str(raw.get("dimension_code") or raw.get("code") or "").strip()
+        if not code:
+            continue
+        code = code[:64]
+        if not is_known_dimension(code):
+            skipped.append(
+                {
+                    "dimension_code": code,
+                    "reason": "unknown_dimension",
+                    "hint": "须使用受控维度码：" + ",".join(sorted(TAG_DIMENSIONS.keys())),
+                }
+            )
+            continue
+        value = str(raw.get("value") or "").strip().lower()
+        if value not in TAG_VALUES:
+            skipped.append(
+                {
+                    "dimension_code": code,
+                    "reason": "invalid_value",
+                    "hint": "value 须为 yes/no/unknown",
+                }
+            )
+            continue
+        conf = str(raw.get("confidence") or "low").strip().lower()
+        if conf not in TAG_CONFIDENCE:
+            conf = "low"
+        evidence = str(raw.get("evidence") or "").strip()[:1024] or None
+        source_url = str(raw.get("source_url") or raw.get("url") or "").strip()[:1024] or None
+        db.execute(
+            """
+            INSERT INTO xw_person_tag
+                (task_id, dimension_code, value, confidence, evidence, source_url)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE
+                value=VALUES(value),
+                confidence=VALUES(confidence),
+                evidence=VALUES(evidence),
+                source_url=VALUES(source_url),
+                updated_at=NOW()
+            """,
+            (task_id, code, value, conf, evidence, source_url),
+        )
+        upserted.append(code)
+
+    logger.info(
+        "submit_tags task=%s upserted=%s skipped=%s",
+        task_id,
+        upserted,
+        skipped,
+    )
+    return {
+        "ok": True,
+        "task_id": task_id,
+        "upserted": upserted,
+        "skipped": skipped,
+        "tags": list_person_tags(task_id),
     }
 
 
@@ -374,6 +786,21 @@ def skip_open_phases_on_done(task_id: str) -> None:
         (task_id,),
     )
     set_current_phase(task_id, "done")
+
+
+def finalize_task_if_answered(task_id: str) -> bool:
+    """会话结束兜底：已有成报则跳过残留阶段并 mark_done。"""
+    row = get_task(task_id)
+    if not row:
+        return False
+    ans = str(row.get("answer_markdown") or "").strip()
+    if not ans:
+        return False
+    if str(row.get("status") or "") == "done":
+        return False
+    skip_open_phases_on_done(task_id)
+    mark_done(task_id, ans)
+    return True
 
 
 def mark_running(task_id: str) -> None:
@@ -424,32 +851,43 @@ def mark_failed(task_id: str, error_message: str) -> None:
     )
 
 
+def is_v31_report(text: str) -> bool:
+    """
+    是否为最终成报 v3.1 正文（按文首特征判定，不用长度）。
+    约定第一行：# {姓名} 公开资料核查报告
+    """
+    t = (text or "").strip()
+    if not t:
+        return False
+    first = t.splitlines()[0].strip()
+    return first.startswith("#") and ("公开资料核查报告" in first)
+
+
 def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
-    """写入 assistant answer；同内容不重复插。"""
+    """
+    写入 assistant answer（仅成报正文）。
+    已有成报则禁止覆盖；非成报内容不写入 answer。
+    """
     text = (content or "").strip()
     if not text or not task_id or not session_id or text == "(empty)":
         return False
-    clipped = text[:65535]
-    dup = db.fetch_one(
-        """
-        SELECT id FROM xw_chat_message
-        WHERE task_id=%s AND role='assistant' AND msg_type='answer' AND content=%s
-        LIMIT 1
-        """,
-        (task_id, clipped),
-    )
-    if dup:
+    if not is_v31_report(text):
         return False
-    # 已有 answer 则更新为最新终稿
+    clipped = text[:65535]
     existing = db.fetch_one(
         """
-        SELECT id FROM xw_chat_message
+        SELECT id, content FROM xw_chat_message
         WHERE task_id=%s AND role='assistant' AND msg_type='answer'
         ORDER BY id DESC LIMIT 1
         """,
         (task_id,),
     )
     if existing:
+        old = str(existing.get("content") or "")
+        if is_v31_report(old):
+            # 已锁定成报，禁止覆盖（同文则视为已写入）
+            return old.strip() == clipped
+        # 历史脏数据（非成报）允许被真正成报替换一次
         db.execute(
             "UPDATE xw_chat_message SET content=%s WHERE id=%s",
             (clipped, existing["id"]),
@@ -466,7 +904,11 @@ def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
 
 
 def save_answer(task_id: str, content: str) -> bool:
-    """终稿：写 message + task.answer + done。短回复不标 done（避免误收尾）。"""
+    """
+    仅当助手消息为 v3.1 成报时写入 answer_markdown；已锁定成报禁止覆盖。
+    收尾说明等非成报消息一律忽略（不按长度判断）。
+    有未完成 tag 时不 mark_done。
+    """
     text = (content or "").strip()
     if not text or text == "(empty)":
         return False
@@ -477,26 +919,46 @@ def save_answer(task_id: str, content: str) -> bool:
     if not session_id:
         return False
 
-    save_answer_message(session_id, task_id, text)
+    existing_ans = str(row.get("answer_markdown") or "").strip()
+    if is_v31_report(existing_ans):
+        # 已锁定：不覆盖 answer；非成报消息直接忽略
+        if not is_v31_report(text) or text != existing_ans:
+            logger.info(
+                "xw-ingest 成报已锁定，忽略后续覆盖 task=%s incoming_is_report=%s",
+                task_id,
+                is_v31_report(text),
+            )
+            return False
+        return True
 
-    # 较长或含 Markdown 标题视为报告终稿
-    looks_final = len(text) >= 200 or ("\n#" in text) or text.startswith("#")
-    if looks_final or str(row.get("status") or "") in ("pending", "running"):
-        if looks_final:
-            mark_done(task_id, text)
-            if is_research_skill(str(row.get("skill_name") or "")):
-                skip_open_phases_on_done(task_id)
-            logger.info("xw-ingest 终稿已落库 task=%s len=%d", task_id, len(text))
-            return True
-        # 短回复：只更新 answer 字段，不改 status（留给更长终稿）
-        db.execute(
-            """
-            UPDATE xw_chat_task
-            SET answer_markdown=%s, updated_at=NOW()
-            WHERE task_id=%s AND status IN ('pending', 'running')
-            """,
-            (text[:65535], task_id),
+    # 尚未锁定：只有 v3.1 成报才落库
+    if not is_v31_report(text):
+        return False
+
+    save_answer_message(session_id, task_id, text)
+    db.execute(
+        """
+        UPDATE xw_chat_task
+        SET answer_markdown=%s, updated_at=NOW()
+        WHERE task_id=%s
+        """,
+        (text[:65535], task_id),
+    )
+
+    if is_research_skill(str(row.get("skill_name") or "")) and has_open_tag_phase(task_id):
+        mark_running(task_id)
+        set_current_phase(task_id, "tag")
+        logger.info(
+            "xw-ingest 成报已落库并锁定，等待 tag 打标 task=%s len=%d",
+            task_id,
+            len(text),
         )
+        return True
+
+    mark_done(task_id, text)
+    if is_research_skill(str(row.get("skill_name") or "")):
+        skip_open_phases_on_done(task_id)
+    logger.info("xw-ingest 成报已落库并锁定 task=%s len=%d", task_id, len(text))
     return True
 
 

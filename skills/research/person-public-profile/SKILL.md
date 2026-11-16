@@ -1,7 +1,7 @@
 ---
 name: person-public-profile
-description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), then outputs Chinese final report (v3.1) via assistant message—no .md/.docx file. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
-version: 1.2.2
+description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), outputs Chinese final report (v3.1) via assistant message—no .md/.docx file—then xw_submit_tags for structured Q&A filters. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
+version: 1.3.0
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
@@ -24,7 +24,8 @@ metadata:
 用户输入**人物姓名**（及可选社媒链接）。无社交链接则自行搜索；搜不到则跳过社媒管线，走公开网页检索后仍须成报。
 
 成报格式：[references/report-template.md](references/report-template.md)（对齐 hermes-hq 最终成报 v3.1）。  
-采集降级与工具优先级：[references/osint-tactics.md](references/osint-tactics.md)。
+采集降级与工具优先级：[references/osint-tactics.md](references/osint-tactics.md)。  
+成报后打标维度：[references/tag-dimensions.md](references/tag-dimensions.md)。
 
 ## 采集工具优先级（全流程强制 · 除 analyze 白名单外）
 
@@ -52,9 +53,50 @@ metadata:
 2. **禁止** `use_default` 或空 `steps`。  
 3. 可按任务增删/改名/合并步骤；有社交线索时建议覆盖下方七步能力；**无社交时可在提交计划时省略** `main_account` / `maigret` / `account_confirm` / `posts`，或提交后快速 `phase_done` 带过（状态记 `done` 即可，备注写 skipped 原因）。  
 4. 每完成一阶段 → `xw_phase_done(phase_code=...)`。  
-5. **撰写收尾**：先单独 `xw_phase_done`（撰写码常见 `report`），**不夹带终稿**；工具返回后再输出完整中文成报；终稿为最后一条助手消息，**禁止再调工具**，禁止速览/概论。
+5. **运行中追加节点（可选）**：发现新平台账号、亲友线索等需要拆分子任务时，调用 `xw_add_phase_steps` 写入子节点（仅入库；**何时加、加什么由模型决定**）。  
+6. **撰写**：先单独 `xw_phase_done(report)`（**不夹带终稿**）；工具返回后再输出完整中文成报正文。  
+7. **成报后打标（必做，若计划含 `tag`）**：成报正文输出后，调用 `xw_submit_tags`（受控维度，见 tag-dimensions），再 `xw_phase_done(tag)`。  
+   - 终稿后**仅允许**再调：`xw_submit_tags`、`xw_phase_done(tag)`（及为打标服务的 `tool_describe`）。  
+   - 禁止速览/概论；打标完成后再结束。
 
 若任务仍为 `auto`：先 `xw_set_skill(skill_name=person-public-profile)`，再执行规划。
+
+### 成报后打标（`tag` / `xw_submit_tags`）
+
+基于刚输出的成报与已采公开证据，对受控筛选维度打 `yes`/`no`/`unknown`（含 `confidence` + `evidence`）。  
+详情与完整维度表见 [references/tag-dimensions.md](references/tag-dimensions.md)。证据不足必须 `unknown`，禁止硬猜。
+
+### 运行中追加子节点（`xw_add_phase_steps`）
+
+工具只做 MySQL `xw_task_phase` 插入；**不**替你决定业务时机。可挂在已有父节点下（`parent_code`），也可追加顶层步骤。
+
+示例（发文按平台拆分）——认定后发现 X + YouTube：
+
+```json
+{
+  "parent_code": "posts",
+  "steps": [
+    {"phase_code": "posts_twitter", "phase_name": "X平台发文采集"},
+    {"phase_code": "posts_youtube", "phase_name": "YouTube发文采集"}
+  ]
+}
+```
+
+然后分别 `xw_phase_done(posts_twitter)` / `xw_phase_done(posts_youtube)`，子节点都完成后才能 `xw_phase_done(posts)`。
+
+示例（以后深度画像·亲友，同样工具）：
+
+```json
+{
+  "parent_code": "kin_analysis",
+  "steps": [
+    {"phase_code": "kin_alice", "phase_name": "亲友Alice资料采集"},
+    {"phase_code": "kin_bob", "phase_name": "亲友Bob资料采集"}
+  ]
+}
+```
+
+约定：`phase_code` 全局唯一；已存在则跳过；父节点下仍有未完成子节点时禁止收口父节点。
 
 ### 规划示例（可改写；可因无社交而缩短）
 
@@ -67,12 +109,13 @@ metadata:
     {"phase_code": "account_confirm", "phase_name": "账号认定", "seq": 4},
     {"phase_code": "public_web", "phase_name": "公开网页检索", "seq": 5},
     {"phase_code": "posts", "phase_name": "认定发文采集", "seq": 6},
-    {"phase_code": "report", "phase_name": "公开资料报告生成", "seq": 7}
+    {"phase_code": "report", "phase_name": "公开资料报告生成", "seq": 7},
+    {"phase_code": "tag", "phase_name": "结构化打标", "seq": 8}
   ]
 }
 ```
 
-无社交示例（允许）：`analyze` → `public_web` → `report`。
+无社交示例（允许）：`analyze` → `public_web` → `report` → `tag`。
 
 ### 社交链接分支
 
@@ -133,6 +176,7 @@ metadata:
 | `public_web` | 普通网页用 firecrawl/browser；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP |
 | `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接 |
 | `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
+| `tag` | 成报后 `xw_submit_tags`（覆盖受控维度）→ `xw_phase_done(tag)`；无新检索 |
 
 无结果写「未核实」或「未获取可核实信息」，不编造。
 
@@ -146,7 +190,8 @@ metadata:
 6. 第七章三点：身份核验 / 账号认定 / 综合结论。  
 7. 第六章：关注点 = 归纳 + 发文/公开表达作证（含链接）。  
 8. 成报只经助手消息 → MySQL（`answer_markdown` 字段存正文）；**禁止另存文件**；禁止管线元叙述。  
-9. 节点状态以 MySQL `xw_task_phase` 为准（`xw_submit_plan` / `xw_phase_done`），不依赖其它本地 DB 流程表。
+9. 节点状态以 MySQL `xw_task_phase` 为准（`xw_submit_plan` / `xw_add_phase_steps` / `xw_phase_done`），不依赖其它本地 DB 流程表。  
+10. 成报后须 `xw_submit_tags` 写入 `xw_person_tag`（受控维度），再 `phase_done(tag)`。
 
 ## 建议执行顺序
 
@@ -155,16 +200,18 @@ metadata:
 - [ ] main_account / maigret / account_confirm（可省略或快速 phase_done）
 - [ ] public_web（必做）
 - [ ] posts（仅认定账号；可省略）
-- [ ] report：phase_done → 输出成报正文并停止
+- [ ] report：phase_done → 输出成报正文
+- [ ] tag：xw_submit_tags → phase_done(tag) → 结束
 ```
 
 ## Verification Checklist
 
-- [ ] 已自主 `xw_submit_plan`；各步已 `xw_phase_done`（跳过步可为 done + 备注）
+- [ ] 已自主 `xw_submit_plan`（含 `tag`）；各步已 `xw_phase_done`；需要时已用 `xw_add_phase_steps` 拆子节点
 - [ ] `analyze` 未使用 `terminal`；搜社交仅用 `web_search` / browser
 - [ ] 有 MCP 的平台（X/YouTube/微博等）主页与发文已**优先 MCP**，未无故直接 firecrawl
 - [ ] MCP 失败时备注原因后再降级 Apify / firecrawl
 - [ ] 无社交时已搜索或已走 public_web 主路径
-- [ ] 先 `phase_done(report)` 再成报；其后无工具
+- [ ] 先 `phase_done(report)` 再成报；成报后仅 `xw_submit_tags` + `phase_done(tag)`
+- [ ] 标签覆盖受控维度；证据不足为 `unknown`
 - [ ] 成报符合 v3.1：标题、八章、七章三点、照片规则、缺源口径
-- [ ] 未另存 `.md` / `.docx`；节点进度在 MySQL `xw_task_phase`
+- [ ] 未另存 `.md` / `.docx`；节点进度在 MySQL `xw_task_phase`；标签在 `xw_person_tag`
