@@ -120,3 +120,4 @@ CREATE TABLE IF NOT EXISTS xw_person_tag (
 
 -- 工具映射业务表见 sql/020_collect_tool_ingest.sql（collect_profiles / collect_posts / cross_platform_candidates）
 -- 打标迁移见 sql/022_xw_person_tag.sql
+-- 前端展示层见 sql/023_collect_display_records.sql（step_key=phase_code）

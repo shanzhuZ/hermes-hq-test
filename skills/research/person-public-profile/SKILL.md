@@ -1,7 +1,7 @@
 ---
 name: person-public-profile
 description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), outputs Chinese final report (v3.1) via assistant message—no .md/.docx file—then xw_submit_tags for structured Q&A filters. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
-version: 1.3.0
+version: 1.3.1
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
@@ -172,11 +172,38 @@ metadata:
 | `analyze` | **仅** `web_search` + **browser**；**禁止 terminal**；不做平台深采 |
 | `main_account` | **先平台 MCP**（X→twitter，YT→youtube，微博→weibo…）→ 失败再用 Apify → 再 firecrawl；短链可用 terminal `curl -sI -L` |
 | `maigret` | maigret MCP（Claimed 须抽验）；抽验可用 terminal |
-| `account_confirm` | 交叉互指；补采仍遵守 MCP→Apify→firecrawl |
+| `account_confirm` | 交叉互指；补采仍遵守 MCP→Apify→firecrawl；**建议**对每条认定结论调用 `xw_submit_display_records`（无工具结果时前端才有卡片） |
 | `public_web` | 普通网页用 firecrawl/browser；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP |
 | `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接 |
 | `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
 | `tag` | 成报后 `xw_submit_tags`（覆盖受控维度）→ `xw_phase_done(tag)`；无新检索 |
+
+### 前端展示入库（后台钩子为主）
+
+采集类工具返回后，`xw-ingest` 的 `post_tool_call` 会按当前 `current_phase` 自动写入 `collect_display_records`（能映射则业务表+展示双写；不能映射则仅展示）。**模型无需为采集结果再调入库工具。**
+
+纯判断节点（如 `account_confirm`、以后自定义判定步）若本阶段没有采集工具结果，**建议**显式：
+
+```json
+{
+  "step_key": "account_confirm",
+  "records": [
+    {
+      "record_title": "X @example",
+      "data_type": "verdict",
+      "platform": "twitter",
+      "account_id": "example",
+      "fields": [
+        {"label": "认定结果", "value": "confirmed"},
+        {"label": "依据", "value": "主页署名与任务姓名一致"},
+        {"label": "主页", "value": "https://x.com/example"}
+      ]
+    }
+  ]
+}
+```
+
+`step_key` 可省略（默认当前 `current_phase`）。查询前端节点数据：`task_id + step_key(=phase_code)`。
 
 无结果写「未核实」或「未获取可核实信息」，不编造。
 

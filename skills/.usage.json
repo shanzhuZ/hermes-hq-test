@@ -917,13 +917,13 @@
     "created_by": null,
     "last_patched_at": null,
     "last_reused_patch_generation": 0,
-    "last_used_at": "2026-11-16T05:29:30.493137+00:00",
+    "last_used_at": "2026-11-16T06:52:56.486666+00:00",
     "last_viewed_at": null,
     "patch_count": 0,
     "patch_generation": 0,
     "pinned": false,
     "state": "active",
-    "use_count": 14,
+    "use_count": 15,
     "view_count": 0
   },
   "person-relation-tag-query": {
@@ -1081,14 +1081,14 @@
     "created_by": null,
     "last_patched_at": null,
     "last_reused_patch_generation": 0,
-    "last_used_at": "2026-11-16T05:30:30.991029+00:00",
-    "last_viewed_at": "2026-11-16T05:30:30.960446+00:00",
+    "last_used_at": "2026-11-16T06:53:55.261468+00:00",
+    "last_viewed_at": "2026-11-16T06:53:55.236007+00:00",
     "patch_count": 0,
     "patch_generation": 0,
     "pinned": false,
     "state": "active",
-    "use_count": 3,
-    "view_count": 3
+    "use_count": 5,
+    "view_count": 5
   },
   "research\\person-public-profile": {
     "archived_at": null,

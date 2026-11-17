@@ -10,7 +10,7 @@ row = db.fetch_one(
     """
     SELECT task_id, status, current_phase,
            CHAR_LENGTH(IFNULL(answer_markdown,'')) AS ans_len,
-           LEFT(user_message,100) um, created_at
+           LEFT(user_message,120) um, created_at
     FROM xw_chat_task
     WHERE user_message LIKE %s
     ORDER BY created_at DESC LIMIT 1
@@ -36,6 +36,7 @@ for t in db.fetch_all(
     WHERE task_id=%s
       AND tool_name IN (
         'xw_submit_plan','xw_phase_done','xw_add_phase_steps','xw_submit_tags',
+        'xw_submit_display_records',
         'mcp__twitter__get_user_info','mcp__twitter__get_user_tweets',
         'mcp__youtube__get_channel_stats','mcp__maigret__collect_accounts'
       )
@@ -44,6 +45,19 @@ for t in db.fetch_all(
     (tid,),
 ):
     print("TOOL", t)
+print("---DISPLAY by step_key---")
+for d in db.fetch_all(
+    """
+    SELECT step_key, data_type, source_table, COUNT(*) AS n,
+           MAX(record_title) AS sample_title
+    FROM collect_display_records
+    WHERE task_id=%s
+    GROUP BY step_key, data_type, source_table
+    ORDER BY step_key, data_type
+    """,
+    (tid,),
+):
+    print("DISP", d)
 print("---TAGS---")
 for t in db.fetch_all(
     """

@@ -155,10 +155,12 @@ def on_post_tool_call(
             "xw_set_skill",
             "xw_add_phase_steps",
             "xw_submit_tags",
+            "xw_submit_display_records",
         ):
             return
 
-        # 工具返回 → 字段映射 → collect_* 业务表（与编排无关）
+        # 工具返回 → 字段映射 → collect_* 业务表 + display 双写（step_key=current_phase）
+        mapped_any = False
         try:
             from .normalizers import dispatch as norm_dispatch
             from .normalizers.base import infer_mcp_server, normalize_mcp_tool_name
@@ -173,16 +175,42 @@ def on_post_tool_call(
             }
             mapped = norm_dispatch(tool_name, result, ctx)
             stats = store.persist_normalized(xw_task, mapped)
-            if any(stats.values()):
+            mapped_any = bool(
+                stats.get("profiles") or stats.get("posts") or stats.get("candidates")
+            )
+            if mapped_any or stats.get("display"):
                 logger.info(
-                    "xw-ingest mapped tool=%s profiles=%s posts=%s candidates=%s",
+                    "xw-ingest mapped tool=%s profiles=%s posts=%s candidates=%s display=%s phase=%s",
                     tool_name,
                     stats.get("profiles"),
                     stats.get("posts"),
                     stats.get("candidates"),
+                    stats.get("display"),
+                    (row.get("current_phase") or ""),
                 )
         except Exception as e:
             logger.warning("xw-ingest normalize/persist skip: %s", e)
+
+        # 无业务映射：仍写展示层，保证自建/未映射节点前端可点
+        if not mapped_any:
+            try:
+                n_disp = store.persist_display_fallback(
+                    xw_task,
+                    tool_name=tool_name,
+                    args=args,
+                    result=result,
+                    tool_call_id=tcid,
+                    tool_output_id=event_id,
+                )
+                if n_disp:
+                    logger.info(
+                        "xw-ingest display-only tool=%s n=%s phase=%s",
+                        tool_name,
+                        n_disp,
+                        (row.get("current_phase") or ""),
+                    )
+            except Exception as e:
+                logger.warning("xw-ingest display fallback skip: %s", e)
 
         hits = hit_builder.build_hits(tool_name, args, result, tcid)
         if hits:
@@ -243,9 +271,10 @@ def _load_assistant_from_state(session_id: str) -> Optional[str]:
         return None
     for row in rows:
         text = str(row[0] or "").strip()
-        if len(text) >= 200 or text.startswith("#") or "\n#" in text:
+        # 长度门槛 ≥5000：避免收尾摘要（几百～一两千字）抢在真正成报之前被选中
+        if len(text) >= 5000:
             return text
-    return str(rows[0][0] or "").strip() or None
+    return None
 
 
 def on_session_end(session_id: str = "", **_: Any) -> None:
@@ -421,6 +450,42 @@ def _handle_submit_tags(params: Dict[str, Any], **kwargs: Any) -> str:
         return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
 
 
+def _handle_submit_display_records(params: Dict[str, Any], **kwargs: Any) -> str:
+    try:
+        check = _require_plan_task(**kwargs)
+        if not check.get("ok"):
+            return json.dumps(check, ensure_ascii=False)
+        task = check["task"]
+        records = params.get("records")
+        if isinstance(records, str):
+            try:
+                records = json.loads(records)
+            except Exception:
+                records = None
+        if not isinstance(records, list) or not records:
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "records_required",
+                    "hint": (
+                        "传入 records=[{record_title, data_type?, platform?, account_id?, "
+                        "fields:[{label,value},...]},...]；step_key 可省略（默认 current_phase）"
+                    ),
+                },
+                ensure_ascii=False,
+            )
+        step_key = str(params.get("step_key") or params.get("phase_code") or "").strip() or None
+        out = store.submit_display_records(
+            str(task["task_id"]),
+            records,
+            step_key=step_key,
+        )
+        return json.dumps(out, ensure_ascii=False, default=str)
+    except Exception as e:
+        logger.warning("xw_submit_display_records failed: %s", e)
+        return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
+
+
 def register(ctx) -> None:
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
@@ -561,6 +626,59 @@ def register(ctx) -> None:
         description="Append phase steps (including child nodes) to MySQL",
     )
 
+    ctx.register_tool(
+        name="xw_submit_display_records",
+        toolset="xw_ingest",
+        schema={
+            "name": "xw_submit_display_records",
+            "description": (
+                "向前端展示层 collect_display_records 显式提交卡片（认定结论等无采集工具结果的节点建议调用）。"
+                "采集类工具一般由后台钩子自动双写，无需本工具。"
+                "step_key 默认为当前 current_phase；也可显式传入本任务已有 phase_code。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "step_key": {
+                        "type": "string",
+                        "description": "可选；默认 current_phase（即当前 phase_code）",
+                    },
+                    "records": {
+                        "type": "array",
+                        "description": "展示卡片列表",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "record_title": {"type": "string"},
+                                "data_type": {
+                                    "type": "string",
+                                    "description": "如 verdict / profile / other",
+                                },
+                                "platform": {"type": "string"},
+                                "account_id": {"type": "string"},
+                                "fields": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "label": {"type": "string"},
+                                            "value": {"type": "string"},
+                                        },
+                                        "required": ["label", "value"],
+                                    },
+                                },
+                            },
+                            "required": ["fields"],
+                        },
+                    },
+                },
+                "required": ["records"],
+            },
+        },
+        handler=_handle_submit_display_records,
+        description="Submit frontend display cards for judgment phases",
+    )
+
     from .tag_dimensions import TAG_DIMENSIONS
 
     dim_list = ", ".join(sorted(TAG_DIMENSIONS.keys()))
@@ -617,7 +735,7 @@ def register(ctx) -> None:
 
     cfg = db._cfg()
     logger.info(
-        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done,xw_add_phase_steps,xw_submit_tags",
+        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done,xw_add_phase_steps,xw_submit_display_records,xw_submit_tags",
         cfg["user"],
         cfg["host"],
         cfg["port"],

@@ -1029,6 +1029,214 @@ def _conf_to_decimal(conf: Any) -> Optional[float]:
     return None
 
 
+def resolve_display_step_key(task_id: str, step_key: Optional[str] = None) -> Optional[str]:
+    """展示写入用的 step_key：显式传入优先，否则取 current_phase。"""
+    sk = (step_key or "").strip()
+    if sk:
+        return sk[:64]
+    row = get_task(task_id)
+    cur = str((row or {}).get("current_phase") or "").strip()
+    return cur[:64] if cur else None
+
+
+def phase_code_exists(task_id: str, phase_code: str) -> bool:
+    code = (phase_code or "").strip()
+    if not task_id or not code:
+        return False
+    found = db.fetch_one(
+        """
+        SELECT id FROM xw_task_phase
+        WHERE task_id=%s AND phase_code=%s
+        LIMIT 1
+        """,
+        (task_id, code[:64]),
+    )
+    return bool(found)
+
+
+def upsert_display_record(
+    *,
+    task_id: str,
+    step_key: str,
+    data_type: str,
+    source_table: str,
+    source_ref: str,
+    display_fields: List[Dict[str, str]],
+    record_title: Optional[str] = None,
+    platform: Optional[str] = None,
+    account_id: Optional[str] = None,
+    stream_type: Optional[str] = None,
+) -> bool:
+    """写入/更新一条前端展示卡片。fields 为空则跳过。"""
+    if not task_id or not step_key or not source_table or not source_ref:
+        return False
+    if not isinstance(display_fields, list) or not display_fields:
+        return False
+    # 规范化 fields
+    fields: List[Dict[str, str]] = []
+    for x in display_fields[:80]:
+        if not isinstance(x, dict):
+            continue
+        lab = x.get("label") if "label" in x else x.get("Label")
+        val = x.get("value") if "value" in x else x.get("Value")
+        if val is None or val == "":
+            continue
+        fields.append({"label": str(lab or ""), "value": str(val)})
+    if not fields:
+        return False
+    acct = account_id
+    if acct is not None:
+        acct = str(acct).strip()[:128] or None
+    db.execute(
+        """
+        INSERT INTO collect_display_records
+          (task_id, step_key, data_type, source_table, source_ref, platform, account_id,
+           stream_type, record_title, display_fields)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE
+          data_type=VALUES(data_type),
+          platform=VALUES(platform),
+          account_id=VALUES(account_id),
+          stream_type=VALUES(stream_type),
+          record_title=VALUES(record_title),
+          display_fields=VALUES(display_fields),
+          updated_at=NOW(3)
+        """,
+        (
+            task_id,
+            step_key[:64],
+            (data_type or "other")[:64],
+            source_table[:64],
+            str(source_ref)[:128],
+            (str(platform)[:32] if platform else None),
+            acct,
+            (str(stream_type)[:16] if stream_type else None),
+            _clip(record_title, 256),
+            db.json_dumps(fields),
+        ),
+    )
+    return True
+
+
+def upsert_display_records_batch(
+    task_id: str,
+    step_key: str,
+    records: List[Dict[str, Any]],
+) -> int:
+    n = 0
+    for rec in records or []:
+        if not isinstance(rec, dict):
+            continue
+        fields = rec.get("display_fields") or rec.get("fields") or []
+        ok = upsert_display_record(
+            task_id=task_id,
+            step_key=step_key,
+            data_type=str(rec.get("data_type") or "other"),
+            source_table=str(rec.get("source_table") or "tool_event"),
+            source_ref=str(rec.get("source_ref") or ""),
+            display_fields=fields if isinstance(fields, list) else [],
+            record_title=rec.get("record_title"),
+            platform=rec.get("platform"),
+            account_id=rec.get("account_id"),
+            stream_type=rec.get("stream_type"),
+        )
+        if ok:
+            n += 1
+    return n
+
+
+def _sync_profile_display(task_id: str, step_key: str, row: Dict[str, Any]) -> bool:
+    from . import display as disp
+
+    ref = db.fetch_one(
+        """
+        SELECT id, task_id, platform, account_id, account_handle, display_name, bio,
+               avatar_url, profile_url, follower_count, following_count, content_count,
+               verified, visibility, collect_status
+        FROM collect_profiles
+        WHERE task_id=%s AND platform=%s AND account_id=%s
+        LIMIT 1
+        """,
+        (task_id, row.get("platform"), str(row.get("account_id") or "")[:128]),
+    )
+    if not ref:
+        return False
+    fields = disp.build_profile_fields(dict(ref))
+    title = disp.build_record_title(disp.DT_COLLECT_PROFILES, dict(ref))
+    return upsert_display_record(
+        task_id=task_id,
+        step_key=step_key,
+        data_type=disp.DT_COLLECT_PROFILES,
+        source_table="collect_profiles",
+        source_ref=str(ref["id"]),
+        display_fields=fields,
+        record_title=title,
+        platform=str(ref.get("platform") or "") or None,
+        account_id=str(ref.get("account_id") or "") or None,
+    )
+
+
+def _sync_post_display(task_id: str, step_key: str, row: Dict[str, Any]) -> bool:
+    from . import display as disp
+
+    ref = db.fetch_one(
+        """
+        SELECT id, task_id, platform, account_id, content_id, content_type, title,
+               content_text, content_url, published_at, view_count, like_count,
+               comment_count, repost_count
+        FROM collect_posts
+        WHERE task_id=%s AND platform=%s AND content_id=%s
+        LIMIT 1
+        """,
+        (task_id, row.get("platform"), str(row.get("content_id") or "")[:128]),
+    )
+    if not ref:
+        return False
+    fields = disp.build_post_fields(dict(ref))
+    title = disp.build_record_title(disp.DT_COLLECT_POSTS, dict(ref))
+    return upsert_display_record(
+        task_id=task_id,
+        step_key=step_key,
+        data_type=disp.DT_COLLECT_POSTS,
+        source_table="collect_posts",
+        source_ref=str(ref["id"]),
+        display_fields=fields,
+        record_title=title,
+        platform=str(ref.get("platform") or "") or None,
+        account_id=str(ref.get("account_id") or "") or None,
+    )
+
+
+def _sync_candidate_display(task_id: str, step_key: str, row: Dict[str, Any]) -> bool:
+    from . import display as disp
+
+    ref = db.fetch_one(
+        """
+        SELECT id, task_id, platform, account_id, account_handle, confidence,
+               match_strategy, status
+        FROM cross_platform_candidates
+        WHERE task_id=%s AND platform=%s AND account_id=%s
+        LIMIT 1
+        """,
+        (task_id, row.get("platform"), str(row.get("account_id") or "")[:128]),
+    )
+    if not ref:
+        return False
+    fields = disp.build_candidate_fields(dict(ref))
+    title = disp.build_record_title(disp.DT_CROSS_CANDIDATES, dict(ref))
+    return upsert_display_record(
+        task_id=task_id,
+        step_key=step_key,
+        data_type=disp.DT_CROSS_CANDIDATES,
+        source_table="cross_platform_candidates",
+        source_ref=str(ref["id"]),
+        display_fields=fields,
+        record_title=title,
+        platform=str(ref.get("platform") or "") or None,
+        account_id=str(ref.get("account_id") or "") or None,
+    )
+
+
 def save_profile_row(row: Dict[str, Any]) -> None:
     db.execute(
         """
@@ -1128,16 +1336,24 @@ def save_candidate_rows(rows: List[Dict[str, Any]]) -> int:
     return n
 
 
-def persist_normalized(task_id: str, result_data: Dict[str, Any]) -> Dict[str, int]:
-    """把 normalizer 输出写入业务表。"""
-    stats = {"profiles": 0, "posts": 0, "candidates": 0}
+def persist_normalized(
+    task_id: str,
+    result_data: Dict[str, Any],
+    *,
+    step_key: Optional[str] = None,
+) -> Dict[str, int]:
+    """把 normalizer 输出写入业务表，并按 current_phase 双写展示层。"""
+    stats = {"profiles": 0, "posts": 0, "candidates": 0, "display": 0}
     if not task_id or not isinstance(result_data, dict):
         return stats
+    sk = resolve_display_step_key(task_id, step_key)
     for row in result_data.get("profiles") or []:
         if isinstance(row, dict) and row.get("account_id"):
             row = {**row, "task_id": task_id}
             save_profile_row(row)
             stats["profiles"] += 1
+            if sk and _sync_profile_display(task_id, sk, row):
+                stats["display"] += 1
     posts = result_data.get("posts") or []
     if posts:
         fixed = []
@@ -1145,6 +1361,10 @@ def persist_normalized(task_id: str, result_data: Dict[str, Any]) -> Dict[str, i
             if isinstance(row, dict) and row.get("content_id"):
                 fixed.append({**row, "task_id": task_id})
         stats["posts"] = save_post_rows(fixed)
+        if sk:
+            for row in fixed:
+                if _sync_post_display(task_id, sk, row):
+                    stats["display"] += 1
     cands = result_data.get("candidates") or []
     if cands:
         fixed = []
@@ -1152,7 +1372,122 @@ def persist_normalized(task_id: str, result_data: Dict[str, Any]) -> Dict[str, i
             if isinstance(row, dict) and row.get("platform") and row.get("account_id"):
                 fixed.append({**row, "task_id": task_id})
         stats["candidates"] = save_candidate_rows(fixed)
+        if sk:
+            for row in fixed:
+                if _sync_candidate_display(task_id, sk, row):
+                    stats["display"] += 1
     return stats
+
+
+def persist_display_fallback(
+    task_id: str,
+    *,
+    tool_name: str,
+    args: Any,
+    result: Any,
+    tool_call_id: str = "",
+    tool_output_id: Any = None,
+    step_key: Optional[str] = None,
+) -> int:
+    """无业务映射时仅写展示层。"""
+    sk = resolve_display_step_key(task_id, step_key)
+    if not sk:
+        return 0
+    from . import display as disp
+
+    records = disp.build_tool_fallback_records(
+        tool_name,
+        args,
+        result,
+        tool_call_id=tool_call_id,
+        tool_output_id=tool_output_id,
+    )
+    return upsert_display_records_batch(task_id, sk, records)
+
+
+def submit_display_records(
+    task_id: str,
+    records: List[Dict[str, Any]],
+    *,
+    step_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """模型显式提交展示卡片（认定等无工具结果节点）。"""
+    if not task_id:
+        return {"ok": False, "error": "task_id_required"}
+    if not isinstance(records, list) or not records:
+        return {"ok": False, "error": "records_required"}
+
+    sk = resolve_display_step_key(task_id, step_key)
+    if not sk:
+        return {"ok": False, "error": "step_key_required", "hint": "无 current_phase 时请显式传 step_key"}
+
+    # 有计划时校验 phase 存在；planning/finishing/tag/done 等特殊码也允许写
+    phases = list_phases(task_id)
+    if phases and not phase_code_exists(task_id, sk):
+        special = {"planning", "finishing", "done", "tag"}
+        if sk not in special:
+            return {
+                "ok": False,
+                "error": "unknown_phase",
+                "step_key": sk,
+                "hint": "step_key 须为本任务已有 phase_code，或先 xw_add_phase_steps",
+            }
+
+    from . import display as disp
+
+    written = 0
+    for i, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        fields = disp.normalize_manual_fields(
+            rec.get("fields") if "fields" in rec else rec.get("display_fields")
+        )
+        if not fields:
+            continue
+        platform = rec.get("platform")
+        account_id = rec.get("account_id") or rec.get("account_handle")
+        title = rec.get("record_title") or rec.get("title")
+        if not title:
+            title = disp.build_record_title(
+                str(rec.get("data_type") or disp.DT_VERDICT),
+                {
+                    "platform": platform,
+                    "account_id": account_id,
+                    "account_handle": rec.get("account_handle"),
+                    "record_title": title,
+                },
+            )
+        data_type = str(rec.get("data_type") or disp.DT_VERDICT)
+        source_ref = str(
+            rec.get("source_ref")
+            or disp.stable_source_ref(
+                "manual",
+                platform,
+                account_id,
+                title,
+                i,
+            )
+        )
+        if upsert_display_record(
+            task_id=task_id,
+            step_key=sk,
+            data_type=data_type,
+            source_table="manual",
+            source_ref=source_ref,
+            display_fields=fields,
+            record_title=str(title) if title else None,
+            platform=str(platform) if platform else None,
+            account_id=str(account_id) if account_id else None,
+        ):
+            written += 1
+
+    return {
+        "ok": True,
+        "task_id": task_id,
+        "step_key": sk,
+        "written": written,
+        "current_phase": (get_task(task_id) or {}).get("current_phase"),
+    }
 
 
 def upsert_hits(task_id: str, skill_name: str, hits: List[Dict[str, Any]]) -> int:
