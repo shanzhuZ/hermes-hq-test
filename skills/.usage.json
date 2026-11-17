@@ -1,4 +1,34 @@
 {
+  "account-intelligence-collect": {
+    "archived_at": null,
+    "created_at": "2026-11-17T01:27:44.616963+00:00",
+    "created_by": null,
+    "last_patched_at": null,
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-11-17T02:09:13.365860+00:00",
+    "last_viewed_at": null,
+    "patch_count": 0,
+    "patch_generation": 0,
+    "pinned": false,
+    "state": "active",
+    "use_count": 2,
+    "view_count": 0
+  },
+  "account-intelligence-expand": {
+    "archived_at": null,
+    "created_at": "2026-11-17T05:34:43.496735+00:00",
+    "created_by": null,
+    "last_patched_at": null,
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-11-17T05:34:43.496735+00:00",
+    "last_viewed_at": null,
+    "patch_count": 0,
+    "patch_generation": 0,
+    "pinned": false,
+    "state": "active",
+    "use_count": 1,
+    "view_count": 0
+  },
   "account-portrait": {
     "archived_at": null,
     "created_at": "2026-08-21T05:26:33.725279+00:00",
@@ -1089,6 +1119,36 @@
     "state": "active",
     "use_count": 5,
     "view_count": 5
+  },
+  "research\\account-intelligence-collect": {
+    "archived_at": null,
+    "created_at": "2026-11-17T01:29:25.719112+00:00",
+    "created_by": null,
+    "last_patched_at": null,
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-11-17T02:24:05.201334+00:00",
+    "last_viewed_at": "2026-11-17T02:24:05.181811+00:00",
+    "patch_count": 0,
+    "patch_generation": 0,
+    "pinned": false,
+    "state": "active",
+    "use_count": 3,
+    "view_count": 3
+  },
+  "research\\account-intelligence-expand": {
+    "archived_at": null,
+    "created_at": "2026-11-17T05:35:33.917895+00:00",
+    "created_by": null,
+    "last_patched_at": null,
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-11-17T05:35:35.151669+00:00",
+    "last_viewed_at": "2026-11-17T05:35:35.078665+00:00",
+    "patch_count": 0,
+    "patch_generation": 0,
+    "pinned": false,
+    "state": "active",
+    "use_count": 2,
+    "view_count": 2
   },
   "research\\person-public-profile": {
     "archived_at": null,

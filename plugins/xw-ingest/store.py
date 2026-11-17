@@ -13,11 +13,13 @@ logger = logging.getLogger(__name__)
 
 
 PERSON_SKILL = "person-public-profile"
+COLLECT_SKILL = "account-intelligence-collect"
+EXPAND_SKILL = "account-intelligence-expand"
 # 历史路由态残留：仍识别，但须先 xw_set_skill 绑到业务 Skill
 ROUTER_SKILL = "research-router"
 
-# 唯一业务 Skill
-BUSINESS_SKILLS = (PERSON_SKILL,)
+# 业务 Skill（人物写报 + 01 采集 + 02 扩建）
+BUSINESS_SKILLS = (PERSON_SKILL, COLLECT_SKILL, EXPAND_SKILL)
 
 # 业务 Skill + 历史路由态（路由态可 set_skill；计划仅业务 Skill）
 RESEARCH_SKILLS = BUSINESS_SKILLS + (ROUTER_SKILL,)
@@ -36,6 +38,18 @@ def normalize_business_skill(skill_name: str) -> Optional[str]:
         "person-public-profile": PERSON_SKILL,
         "人物公开资料": PERSON_SKILL,
         "公开资料核查": PERSON_SKILL,
+        "account-intelligence-collect": COLLECT_SKILL,
+        "collect": COLLECT_SKILL,
+        "01": COLLECT_SKILL,
+        "01采集": COLLECT_SKILL,
+        "账号采集": COLLECT_SKILL,
+        "账号信息采集": COLLECT_SKILL,
+        "account-intelligence-expand": EXPAND_SKILL,
+        "account-expansion": EXPAND_SKILL,
+        "expand": EXPAND_SKILL,
+        "02": EXPAND_SKILL,
+        "02扩建": EXPAND_SKILL,
+        "账号扩建": EXPAND_SKILL,
     }
     return aliases.get(s)
 
@@ -65,7 +79,10 @@ def set_task_skill(task_id: str, skill_name: str) -> Dict[str, Any]:
         return {
             "ok": False,
             "error": "invalid_skill",
-            "hint": "skill_name 必须是 person-public-profile",
+            "hint": (
+                "skill_name 必须是 person-public-profile / "
+                "account-intelligence-collect / account-intelligence-expand"
+            ),
             "got": skill_name,
         }
     row = get_task(task_id)
@@ -106,6 +123,39 @@ def get_active_task_by_hermes_session(hermes_session_id: str) -> Optional[Dict[s
     )
 
 
+def get_latest_task_by_hermes_session(hermes_session_id: str) -> Optional[Dict[str, Any]]:
+    """Hermes session 下最新一条任务（任意状态，不新建）。"""
+    if not hermes_session_id:
+        return None
+    return db.fetch_one(
+        """
+        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.answer_markdown, t.current_phase
+        FROM xw_chat_session s
+        INNER JOIN xw_chat_task t ON t.session_id = s.session_id
+        WHERE s.hermes_session_id = %s
+        ORDER BY t.created_at DESC
+        LIMIT 1
+        """,
+        (hermes_session_id,),
+    )
+
+
+def is_auto_shell_noise(user_message: str) -> bool:
+    """
+    系统收尾 / 技能回顾等不应建业务任务壳。
+    典型脏数据：user_message='(cli)' 或 'Review the conversation above and update the skill library…'
+    """
+    msg = (user_message or "").strip()
+    if not msg or msg == "(cli)":
+        return True
+    head = msg[:160].lower()
+    if "review the conversation above and update the skill library" in head:
+        return True
+    if head.startswith("review the conversation above"):
+        return True
+    return False
+
+
 def ensure_active_task_for_session(
     hermes_session_id: str,
     *,
@@ -116,6 +166,9 @@ def ensure_active_task_for_session(
     """
     CLI 无外部预建时：为当前 Hermes session 自动建一条业务任务壳。
     节点计划仍由模型 xw_submit_plan 写入；此处只保证有可写的 task 行。
+
+    不建壳：空消息 / (cli) / 技能库回顾等系统提示（避免主任务 done 后刷脏行）。
+    同一 hermes_session 复用已有 xw_chat_session；并用 GET_LOCK 防并发双插。
     """
     sid = (hermes_session_id or "").strip()
     if not sid:
@@ -124,33 +177,87 @@ def ensure_active_task_for_session(
     if existing:
         return existing
 
-    canon = normalize_business_skill(skill_name) or PERSON_SKILL
-    session_id = "sess_" + uuid.uuid4().hex
-    task_id = "task_" + uuid.uuid4().hex
-    msg = (user_message or "").strip() or "(cli)"
-    ttl = (title or "").strip() or msg[:80]
+    if is_auto_shell_noise(user_message):
+        logger.info(
+            "xw-ingest skip auto task shell (noise message) hermes=%s msg=%s",
+            sid,
+            (user_message or "")[:60],
+        )
+        return None
 
-    db.execute(
-        """
-        INSERT INTO xw_chat_session (session_id, hermes_session_id, title)
-        VALUES (%s, %s, %s)
-        """,
-        (session_id, sid, ttl[:256]),
-    )
-    db.execute(
-        """
-        INSERT INTO xw_chat_task (task_id, session_id, skill_name, status, user_message)
-        VALUES (%s, %s, %s, 'pending', %s)
-        """,
-        (task_id, session_id, canon, msg[:65535]),
-    )
-    db.execute(
-        """
-        INSERT INTO xw_chat_message (session_id, task_id, role, content, msg_type)
-        VALUES (%s, %s, 'user', %s, 'user_input')
-        """,
-        (session_id, task_id, msg[:65535]),
-    )
+    # 同一连接内 GET_LOCK + 插入，避免并发双插（分连接会立刻释放锁）
+    lock_key = ("xw_shell_" + sid)[:64]
+    canon = normalize_business_skill(skill_name) or PERSON_SKILL
+    msg = (user_message or "").strip()
+    ttl = (title or "").strip() or msg[:80]
+    task_id = "task_" + uuid.uuid4().hex
+
+    with db.transaction() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT GET_LOCK(%s, 10) AS lk", (lock_key,))
+            lk_row = cur.fetchone() or {}
+            locked = int(lk_row.get("lk") or 0) == 1
+            try:
+                cur.execute(
+                    """
+                    SELECT t.task_id, t.session_id, t.skill_name, t.status,
+                           t.answer_markdown, t.current_phase
+                    FROM xw_chat_session s
+                    INNER JOIN xw_chat_task t ON t.session_id = s.session_id
+                    WHERE s.hermes_session_id = %s
+                      AND t.status IN ('pending', 'running')
+                    ORDER BY t.created_at DESC
+                    LIMIT 1
+                    """,
+                    (sid,),
+                )
+                row = cur.fetchone()
+                if row:
+                    return dict(row)
+
+                cur.execute(
+                    """
+                    SELECT session_id FROM xw_chat_session
+                    WHERE hermes_session_id=%s
+                    ORDER BY created_at ASC
+                    LIMIT 1
+                    """,
+                    (sid,),
+                )
+                sess = cur.fetchone()
+                if sess:
+                    session_id = str(sess["session_id"])
+                else:
+                    session_id = "sess_" + uuid.uuid4().hex
+                    cur.execute(
+                        """
+                        INSERT INTO xw_chat_session (session_id, hermes_session_id, title)
+                        VALUES (%s, %s, %s)
+                        """,
+                        (session_id, sid, ttl[:256]),
+                    )
+
+                cur.execute(
+                    """
+                    INSERT INTO xw_chat_task (task_id, session_id, skill_name, status, user_message)
+                    VALUES (%s, %s, %s, 'pending', %s)
+                    """,
+                    (task_id, session_id, canon, msg[:65535]),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO xw_chat_message (session_id, task_id, role, content, msg_type)
+                    VALUES (%s, %s, 'user', %s, 'user_input')
+                    """,
+                    (session_id, task_id, msg[:65535]),
+                )
+            finally:
+                if locked:
+                    try:
+                        cur.execute("SELECT RELEASE_LOCK(%s)", (lock_key,))
+                    except Exception:
+                        pass
+
     logger.info(
         "xw-ingest auto task shell task=%s hermes=%s skill=%s",
         task_id,
@@ -796,7 +903,7 @@ def finalize_task_if_answered(task_id: str) -> bool:
     ans = str(row.get("answer_markdown") or "").strip()
     if not ans:
         return False
-    if str(row.get("status") or "") == "done":
+    if str(row.get("status") or "") in ("done", "cancelled"):
         return False
     skip_open_phases_on_done(task_id)
     mark_done(task_id, ans)
@@ -828,7 +935,7 @@ def mark_done(task_id: str, answer_markdown: str) -> None:
             answer_markdown=%s,
             finished_at=NOW(),
             updated_at=NOW()
-        WHERE task_id=%s
+        WHERE task_id=%s AND status NOT IN ('cancelled')
         """,
         (answer_markdown or "", task_id),
     )
@@ -845,10 +952,29 @@ def mark_failed(task_id: str, error_message: str) -> None:
             error_message=%s,
             finished_at=NOW(),
             updated_at=NOW()
-        WHERE task_id=%s AND status NOT IN ('done')
+        WHERE task_id=%s AND status NOT IN ('done', 'cancelled')
         """,
         (err, task_id),
     )
+
+
+def mark_cancelled(task_id: str, error_message: str = "用户结束") -> None:
+    """Java / 外部 API 结束任务：pending/running → cancelled。"""
+    if not task_id:
+        return
+    err = (error_message or "用户结束")[:2000]
+    db.execute(
+        """
+        UPDATE xw_chat_task
+        SET status='cancelled',
+            error_message=%s,
+            finished_at=NOW(),
+            updated_at=NOW()
+        WHERE task_id=%s AND status IN ('pending', 'running')
+        """,
+        (err, task_id),
+    )
+    skip_open_phases_on_done(task_id)
 
 
 def is_v31_report(text: str) -> bool:
@@ -863,6 +989,50 @@ def is_v31_report(text: str) -> bool:
     return first.startswith("#") and ("公开资料核查报告" in first)
 
 
+def is_collect_report(text: str) -> bool:
+    """
+    是否为 01 账号采集三节报告。
+    约定第一行：## 一、个人信息
+    """
+    t = (text or "").strip()
+    if not t:
+        return False
+    first = t.splitlines()[0].strip()
+    if not (first.startswith("##") and ("一、个人信息" in first or "一、 个人信息" in first)):
+        return False
+    # 弱校验：后文应出现另外两节标题（避免误收进度短句）
+    body = t[len(first) :]
+    return ("## 二、账号核验依据" in body or "## 二、 账号核验依据" in body) and (
+        "## 三、发文信息" in body or "## 三、 发文信息" in body
+    )
+
+
+def is_expand_report(text: str) -> bool:
+    """
+    是否为 02 账号扩建四节报告。
+    约定第一行：## 一、账号扩建收集
+    """
+    t = (text or "").strip()
+    if not t:
+        return False
+    first = t.splitlines()[0].strip()
+    if not (
+        first.startswith("##")
+        and ("一、账号扩建收集" in first or "一、 账号扩建收集" in first)
+    ):
+        return False
+    body = t[len(first) :]
+    has_2 = "## 二、多平台信息采集" in body or "## 二、 多平台信息采集" in body
+    has_3 = "## 三、账号核查" in body or "## 三、 账号核查" in body
+    has_4 = "## 四、账号" in body or "## 四、 账号" in body
+    return has_2 and has_3 and has_4
+
+
+def is_final_answer(text: str) -> bool:
+    """任一业务终稿（人物写报 / 01 三节 / 02 四节）。"""
+    return is_v31_report(text) or is_collect_report(text) or is_expand_report(text)
+
+
 def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
     """
     写入 assistant answer（仅成报正文）。
@@ -871,7 +1041,7 @@ def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
     text = (content or "").strip()
     if not text or not task_id or not session_id or text == "(empty)":
         return False
-    if not is_v31_report(text):
+    if not is_final_answer(text):
         return False
     clipped = text[:65535]
     existing = db.fetch_one(
@@ -884,7 +1054,7 @@ def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
     )
     if existing:
         old = str(existing.get("content") or "")
-        if is_v31_report(old):
+        if is_final_answer(old):
             # 已锁定成报，禁止覆盖（同文则视为已写入）
             return old.strip() == clipped
         # 历史脏数据（非成报）允许被真正成报替换一次
@@ -905,9 +1075,9 @@ def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
 
 def save_answer(task_id: str, content: str) -> bool:
     """
-    仅当助手消息为 v3.1 成报时写入 answer_markdown；已锁定成报禁止覆盖。
+    仅当助手消息为业务终稿时写入 answer_markdown；已锁定成报禁止覆盖。
     收尾说明等非成报消息一律忽略（不按长度判断）。
-    有未完成 tag 时不 mark_done。
+    人物写报有未完成 tag 时不 mark_done；01/02 采集扩建无 tag 则直接 done。
     """
     text = (content or "").strip()
     if not text or text == "(empty)":
@@ -920,19 +1090,19 @@ def save_answer(task_id: str, content: str) -> bool:
         return False
 
     existing_ans = str(row.get("answer_markdown") or "").strip()
-    if is_v31_report(existing_ans):
+    if is_final_answer(existing_ans):
         # 已锁定：不覆盖 answer；非成报消息直接忽略
-        if not is_v31_report(text) or text != existing_ans:
+        if not is_final_answer(text) or text != existing_ans:
             logger.info(
                 "xw-ingest 成报已锁定，忽略后续覆盖 task=%s incoming_is_report=%s",
                 task_id,
-                is_v31_report(text),
+                is_final_answer(text),
             )
             return False
         return True
 
-    # 尚未锁定：只有 v3.1 成报才落库
-    if not is_v31_report(text):
+    # 尚未锁定：只有业务终稿才落库
+    if not is_final_answer(text):
         return False
 
     save_answer_message(session_id, task_id, text)
@@ -945,7 +1115,12 @@ def save_answer(task_id: str, content: str) -> bool:
         (text[:65535], task_id),
     )
 
-    if is_research_skill(str(row.get("skill_name") or "")) and has_open_tag_phase(task_id):
+    skill = str(row.get("skill_name") or "")
+    # 仅人物写报等待 tag；01/02 无打标阶段
+    if (
+        normalize_business_skill(skill) == PERSON_SKILL
+        and has_open_tag_phase(task_id)
+    ):
         mark_running(task_id)
         set_current_phase(task_id, "tag")
         logger.info(
@@ -956,7 +1131,7 @@ def save_answer(task_id: str, content: str) -> bool:
         return True
 
     mark_done(task_id, text)
-    if is_research_skill(str(row.get("skill_name") or "")):
+    if is_research_skill(skill):
         skip_open_phases_on_done(task_id)
     logger.info("xw-ingest 成报已落库并锁定 task=%s len=%d", task_id, len(text))
     return True

@@ -1,0 +1,26 @@
+server:
+  port: 4378
+  tomcat:
+    connection-timeout: 600000
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+  mapper-locations: classpath:mapper/*.xml
+
+spring:
+  application:
+    name: hermes-hq
+  datasource:
+    url: jdbc:mysql://192.168.3.124:3306/hermes-hq-test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: "Yvns!niwo^coc57Qpoi"
+
+# Hermes Gateway（建 session + chat/stream）
+hermes:
+  gateway:
+    base-url: ${HERMES_GATEWAY_BASE_URL:http://127.0.0.1:8642}
+    # 与本机 Gateway 配置一致；可用环境变量覆盖
+    api-key: ${HERMES_GATEWAY_API_KEY:dc9b5db558aa4844d0a29d79deb296b75aba58a670c79ecff3ed922839b2c86b}
+    connect-timeout-ms: 30000
+    read-timeout-ms: 3600000

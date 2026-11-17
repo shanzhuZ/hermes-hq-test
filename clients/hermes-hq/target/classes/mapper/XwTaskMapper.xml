@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hermeshq.task.mapper.XwTaskMapper">
+
+    <insert id="insertSession">
+        INSERT INTO xw_chat_session (session_id, hermes_session_id, title)
+        VALUES (#{sessionId}, #{hermesSessionId}, #{title})
+    </insert>
+
+    <insert id="insertTask">
+        INSERT INTO xw_chat_task (task_id, session_id, skill_name, status, user_message, current_phase)
+        VALUES (#{taskId}, #{sessionId}, #{skillName}, 'pending', #{userMessage}, 'planning')
+    </insert>
+
+    <insert id="insertUserMessage">
+        INSERT INTO xw_chat_message (session_id, task_id, role, content, msg_type)
+        VALUES (#{sessionId}, #{taskId}, 'user', #{content}, 'user_input')
+    </insert>
+
+    <select id="selectTaskById" resultType="java.util.HashMap">
+        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.user_message,
+               t.answer_markdown, t.error_message, t.current_phase,
+               t.started_at, t.finished_at, t.created_at, t.updated_at,
+               s.hermes_session_id
+        FROM xw_chat_task t
+        LEFT JOIN xw_chat_session s ON s.session_id = t.session_id
+        WHERE t.task_id = #{taskId}
+        LIMIT 1
+    </select>
+
+    <select id="selectSessionById" resultType="java.util.HashMap">
+        SELECT session_id, hermes_session_id, title, created_at, updated_at
+        FROM xw_chat_session
+        WHERE session_id = #{sessionId}
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveTaskByHermesSession" resultType="java.util.HashMap">
+        SELECT t.task_id, t.session_id, t.skill_name, t.status
+        FROM xw_chat_task t
+        INNER JOIN xw_chat_session s ON s.session_id = t.session_id
+        WHERE s.hermes_session_id = #{hermesSessionId}
+          AND t.status IN ('pending', 'running')
+        ORDER BY t.created_at DESC
+        LIMIT 1
+    </select>
+
+    <update id="markTaskFailed">
+        UPDATE xw_chat_task
+        SET status = 'failed',
+            error_message = #{errorMessage},
+            finished_at = NOW(),
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status NOT IN ('done', 'cancelled')
+    </update>
+
+    <update id="markTaskCancelled">
+        UPDATE xw_chat_task
+        SET status = 'cancelled',
+            error_message = #{errorMessage},
+            current_phase = 'done',
+            finished_at = NOW(),
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <update id="skipOpenPhases">
+        UPDATE xw_task_phase
+        SET status = 'skipped',
+            finished_at = IFNULL(finished_at, NOW()),
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <insert id="insertCancelledMessage">
+        INSERT INTO xw_chat_message (session_id, task_id, role, content, msg_type)
+        VALUES (#{sessionId}, #{taskId}, 'assistant', #{content}, 'cancelled')
+    </insert>
+
+    <select id="selectPhasesByTaskId" resultType="java.util.HashMap">
+        SELECT id, task_id, phase_code, phase_name, parent_code, seq, status, message,
+               started_at, finished_at, created_at, updated_at
+        FROM xw_task_phase
+        WHERE task_id = #{taskId}
+        ORDER BY seq ASC, id ASC
+    </select>
+
+    <select id="countHistoryTasks" resultType="int">
+        SELECT COUNT(1)
+        FROM xw_chat_task t
+        <where>
+            <if test="skillName != null and skillName != ''">
+                AND t.skill_name = #{skillName}
+            </if>
+            <if test="status != null and status != ''">
+                AND t.status = #{status}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectHistoryTasks" resultType="java.util.HashMap">
+        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.current_phase,
+               t.user_message, t.answer_markdown, t.error_message,
+               t.started_at, t.finished_at, t.created_at,
+               s.hermes_session_id, s.title AS session_title
+        FROM xw_chat_task t
+        LEFT JOIN xw_chat_session s ON s.session_id = t.session_id
+        <where>
+            <if test="skillName != null and skillName != ''">
+                AND t.skill_name = #{skillName}
+            </if>
+            <if test="status != null and status != ''">
+                AND t.status = #{status}
+            </if>
+        </where>
+        ORDER BY t.created_at DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+</mapper>

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS xw_chat_task (
   task_id             VARCHAR(64)  NOT NULL PRIMARY KEY COMMENT '一次提问/一次 skill 执行',
   session_id          VARCHAR(64)  NOT NULL,
   skill_name          VARCHAR(64)  NOT NULL COMMENT 'person-public-profile',
-  status              VARCHAR(32)  NOT NULL DEFAULT 'pending' COMMENT 'pending,running,done,failed',
+  status              VARCHAR(32)  NOT NULL DEFAULT 'pending' COMMENT 'pending,running,done,failed,cancelled',
   user_message        MEDIUMTEXT   NOT NULL,
   answer_markdown     MEDIUMTEXT   NULL,
   error_message       TEXT         NULL,

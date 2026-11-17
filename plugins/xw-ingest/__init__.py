@@ -56,7 +56,7 @@ def _resolve_task(session_id: str = "", **kwargs: Any) -> Optional[Dict[str, Any
 
 
 def _require_plan_task(session_id: str = "", **kwargs: Any) -> Dict[str, Any]:
-    """粗进度工具：必须已绑定 person-public-profile（路由态须先 xw_set_skill）。"""
+    """粗进度工具：必须已绑定业务 Skill（路由态须先 xw_set_skill）。"""
     row = _resolve_task(session_id, **kwargs)
     if not row:
         return {"ok": False, "error": "no_active_task"}
@@ -65,14 +65,22 @@ def _require_plan_task(session_id: str = "", **kwargs: Any) -> Dict[str, Any]:
         return {
             "ok": False,
             "error": "skill_not_bound",
-            "message": "当前仍为 research-router/auto，请先调用 xw_set_skill(skill_name=person-public-profile)，再 submit_plan / phase_done",
+            "message": (
+                "当前仍为 research-router/auto，请先调用 xw_set_skill"
+                "（person-public-profile / account-intelligence-collect / "
+                "account-intelligence-expand），再 submit_plan / phase_done"
+            ),
             "skill": skill,
         }
     if not store.is_business_skill(skill):
         return {
             "ok": False,
             "error": "skill_not_supported",
-            "message": "粗进度规划仅支持 person-public-profile（人物公开资料写报）",
+            "message": (
+                "粗进度规划仅支持 person-public-profile（人物公开资料写报）、"
+                "account-intelligence-collect（01账号采集）"
+                "或 account-intelligence-expand（02账号扩建）"
+            ),
             "skill": skill,
         }
     return {"ok": True, "task": row}
@@ -271,43 +279,45 @@ def _load_assistant_from_state(session_id: str) -> Optional[str]:
         return None
     for row in rows:
         text = str(row[0] or "").strip()
-        # 长度门槛 ≥5000：避免收尾摘要（几百～一两千字）抢在真正成报之前被选中
+        # 优先认业务终稿标题；否则长度 ≥5000（避免收尾摘要抢先）
+        if store.is_final_answer(text):
+            return text
         if len(text) >= 5000:
             return text
     return None
 
 
 def on_session_end(session_id: str = "", **_: Any) -> None:
+    """
+    会话收尾：只处理已有任务，禁止 _resolve_task 自动建壳。
+    （此前主任务 done 后会再插一条 user_message='(cli)' 的脏任务。）
+    """
     try:
-        row = _resolve_task(session_id)
+        sid = (session_id or "").strip()
+        if not sid:
+            return
+        # 优先未完成任务；否则取本 Hermes 会话最新一条（不新建）
+        row = store.get_active_task_by_hermes_session(sid)
         if not row:
-            try:
-                row = db.fetch_one(
-                    """
-                    SELECT t.task_id, t.session_id, t.skill_name, t.status, t.answer_markdown, t.current_phase
-                    FROM xw_chat_session s
-                    INNER JOIN xw_chat_task t ON t.session_id = s.session_id
-                    WHERE s.hermes_session_id = %s
-                    ORDER BY t.created_at DESC
-                    LIMIT 1
-                    """,
-                    (session_id,),
-                )
-            except Exception:
-                row = None
+            row = store.get_latest_task_by_hermes_session(sid)
         if not row:
             return
         tid = str(row["task_id"])
         st = str(row.get("status") or "")
-        if st == "done" and row.get("answer_markdown"):
+        if st in ("done", "cancelled") and row.get("answer_markdown"):
             return
+        if st in ("done", "cancelled") and not row.get("answer_markdown"):
+            # 已终态但无成报：仍可尝试兜底写答案
+            pass
         assistant = _load_assistant_from_state(session_id)
         if assistant:
             store.save_answer(tid, assistant)
             logger.info("xw-ingest on_session_end 兜底 task=%s len=%d", tid, len(assistant))
         # 会话结束仍有未完成 tag：有成报则强制收尾，避免任务挂起
         row2 = store.get_task(tid)
-        if row2 and str(row2.get("status") or "") != "done" and row2.get("answer_markdown"):
+        if row2 and str(row2.get("status") or "") not in ("done", "cancelled") and row2.get(
+            "answer_markdown"
+        ):
             if store.finalize_task_if_answered(tid):
                 logger.info("xw-ingest on_session_end finalize task=%s", tid)
     except db.DbError as e:
@@ -353,7 +363,7 @@ def _handle_submit_plan(params: Dict[str, Any], **kwargs: Any) -> str:
                 {
                     "ok": False,
                     "error": "steps_required",
-                    "hint": "禁止 use_default；请按 person-public-profile 自行规划并传入 steps=[{phase_code,phase_name,seq},...]",
+                    "hint": "禁止 use_default；请按当前业务 Skill 自行规划并传入 steps=[{phase_code,phase_name,seq},...]",
                 },
                 ensure_ascii=False,
             )
@@ -362,7 +372,7 @@ def _handle_submit_plan(params: Dict[str, Any], **kwargs: Any) -> str:
                 {
                     "ok": False,
                     "error": "steps_required",
-                    "hint": "请按 person-public-profile 自行规划并传入 steps=[{phase_code,phase_name,seq},...]；勿依赖默认模板",
+                    "hint": "请按当前业务 Skill 自行规划并传入 steps=[{phase_code,phase_name,seq},...]；勿依赖默认模板",
                 },
                 ensure_ascii=False,
             )
@@ -498,23 +508,28 @@ def register(ctx) -> None:
         schema={
             "name": "xw_set_skill",
             "description": (
-                "将当前任务绑定到人物公开资料写报 Skill 并写回 MySQL skill_name。"
+                "将当前任务绑定到业务 Skill 并写回 MySQL skill_name。"
                 "任务若仍为 auto/research-router，须先调用本工具，再 skill_view / xw_submit_plan。"
-                "可选值：person-public-profile。"
+                "可选值：person-public-profile（人物公开资料写报）、"
+                "account-intelligence-collect（01账号采集）、"
+                "account-intelligence-expand（02账号扩建）。"
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "skill_name": {
                         "type": "string",
-                        "description": "业务 Skill 规范名：person-public-profile",
+                        "description": (
+                            "业务 Skill：person-public-profile / "
+                            "account-intelligence-collect / account-intelligence-expand"
+                        ),
                     },
                 },
                 "required": ["skill_name"],
             },
         },
         handler=_handle_set_skill,
-        description="Bind task to person-public-profile",
+        description="Bind task to a business research skill",
     )
 
     ctx.register_tool(
@@ -523,9 +538,10 @@ def register(ctx) -> None:
         schema={
             "name": "xw_submit_plan",
             "description": (
-                "人物公开资料写报粗进度：提交粗粒度执行计划并入库。"
-                "仅当任务已绑定 person-public-profile 时可调用（路由态须先 xw_set_skill）。"
-                "必须传入 steps（由模型自主规划）；禁止 use_default。"
+                "业务粗进度：提交粗粒度执行计划并入库。"
+                "仅当任务已绑定 person-public-profile / account-intelligence-collect / "
+                "account-intelligence-expand 时可调用"
+                "（路由态须先 xw_set_skill）。必须传入 steps（由模型自主规划）；禁止 use_default。"
             ),
             "parameters": {
                 "type": "object",

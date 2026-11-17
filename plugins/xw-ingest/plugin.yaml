@@ -1,6 +1,6 @@
 name: xw-ingest
 version: "3.2.0"
-description: "人物公开资料写报过程入库 + 工具映射 collect_* + xw_set_skill/xw_submit_plan/xw_phase_done/xw_add_phase_steps/xw_submit_tags"
+description: "业务过程入库（人物写报/01账号采集）+ collect_* + display + xw_set_skill/plan/phase_done/add_phase_steps/submit_display/submit_tags"
 author: hermes-xw
 requires_env:
   - HERMES_DB_HOST
