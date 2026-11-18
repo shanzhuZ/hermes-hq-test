@@ -1,5 +1,6 @@
 package com.hermeshq.task.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hermeshq.task.mapper.XwTaskMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -18,9 +19,13 @@ import java.util.Map;
 public class HistoryQueryService {
 
     private static final int PREVIEW_LEN = 200;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired
     private XwTaskMapper xwTaskMapper;
+
+    @Autowired
+    private TaskFinalAnswerQueryService taskFinalAnswerQueryService;
 
     public Map<String, Object> listTasks(int page, int pageSize, String skillName, String status) {
         if (page < 1) {
@@ -69,11 +74,25 @@ public class HistoryQueryService {
         if (task == null || task.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "task_not_found");
         }
+        Map<String, Object> userInput = null;
+        try {
+            userInput = xwTaskMapper.selectUserInput(taskId);
+        } catch (Exception ignored) {
+            // 旧库无 payload_json 列时仍可返回其它字段
+        }
+        if (userInput != null && !userInput.isEmpty()) {
+            task.put("payload_json", userInput.get("payload_json"));
+        }
         Map<String, Object> body = toListItem(task);
         body.put("userMessage", stringVal(task.get("user_message")));
         body.put("answerMarkdown", stringVal(task.get("answer_markdown")));
         body.put("errorMessage", stringVal(task.get("error_message")));
+        // 与 xa 一致：详情 question 为对象 {content,payload,createdAt}；列表仍是预览字符串
+        body.put("question", buildQuestion(taskId, task, userInput));
+        // 与 xa 历史详情一致：内嵌完整成报（同 final-answer）
+        body.put("report", taskFinalAnswerQueryService.getFinalAnswer(taskId));
         body.put("treeUrl", "/api/tasks/" + taskId + "/tree");
+        body.put("finalAnswerUrl", "/api/tasks/" + taskId + "/final-answer");
         body.put("phases", xwTaskMapper.selectPhasesByTaskId(taskId));
         return body;
     }
@@ -93,6 +112,7 @@ public class HistoryQueryService {
         item.put("statusLabel", TaskTreeQueryService.statusLabel(status));
         item.put("currentPhase", row.get("current_phase"));
         item.put("question", preview(question, PREVIEW_LEN));
+        item.put("payload", parseJson(row.get("payload_json")));
         item.put("hasAnswer", Boolean.valueOf(!answer.isEmpty()));
         item.put("answerPreview", preview(answer, PREVIEW_LEN));
         item.put("createdAt", row.get("created_at"));
@@ -100,6 +120,49 @@ public class HistoryQueryService {
         item.put("finishedAt", row.get("finished_at"));
         item.put("detailUrl", "/api/history/tasks/" + tid);
         return item;
+    }
+
+    private Map<String, Object> buildQuestion(String taskId, Map<String, Object> task, Map<String, Object> userInput) {
+        Map<String, Object> q = new LinkedHashMap<String, Object>();
+        if (userInput == null || userInput.isEmpty()) {
+            q.put("content", stringVal(task.get("user_message")));
+            q.put("payload", null);
+            q.put("createdAt", task.get("created_at"));
+            return q;
+        }
+        Object content = userInput.get("content");
+        if (content == null || String.valueOf(content).trim().isEmpty()) {
+            content = task.get("user_message");
+        }
+        q.put("content", content);
+        q.put("payload", parseJson(userInput.get("payload_json")));
+        q.put("createdAt", userInput.get("created_at"));
+        return q;
+    }
+
+    private static Object parseJson(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Map || raw instanceof List) {
+            return raw;
+        }
+        if (raw instanceof byte[]) {
+            try {
+                return JSON.readValue((byte[]) raw, Object.class);
+            } catch (Exception e) {
+                return new String((byte[]) raw);
+            }
+        }
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty() || "null".equalsIgnoreCase(text)) {
+            return null;
+        }
+        try {
+            return JSON.readValue(text, Object.class);
+        } catch (Exception e) {
+            return text;
+        }
     }
 
     private static String normalizeSkillFilter(String skillName) {

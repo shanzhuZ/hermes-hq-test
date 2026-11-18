@@ -24,22 +24,34 @@ def parse_json(raw: Any) -> Any:
 
 
 def unwrap_tool_payload(raw: Any) -> Any:
-    """解析 Hook 落库的 tool_output / MCP 返回（含 result 字符串与 structuredContent）。"""
+    """解析 Hook 落库的 tool_output / MCP 返回（含 result 字符串与 structuredContent）。
+
+    现网偶发 ``{"result": "<json string of {result: ...}>"}`` 双层包裹，最多剥 4 层。
+    """
     data = parse_json(raw)
-    if not isinstance(data, dict):
+    for _ in range(4):
+        if not isinstance(data, dict):
+            return data
+        sc = data.get("structuredContent")
+        if isinstance(sc, dict) and (
+            sc.get("items") is not None or sc.get("summary") is not None
+        ):
+            data = sc
+            continue
+        if "result" not in data:
+            return data
+        inner = data.get("result")
+        if isinstance(inner, (dict, list)):
+            data = inner
+            continue
+        if isinstance(inner, str):
+            parsed = parse_json(inner)
+            if parsed is not None:
+                data = parsed
+                continue
+            # 纯文本 result：保留外层，避免丢掉 structured 字段
+            return data
         return data
-    sc = data.get("structuredContent")
-    if isinstance(sc, dict) and (sc.get("items") is not None or sc.get("summary") is not None):
-        return sc
-    inner = data.get("result")
-    if inner is None:
-        return data
-    if isinstance(inner, (dict, list)):
-        return inner
-    if isinstance(inner, str):
-        parsed = parse_json(inner)
-        if parsed is not None:
-            return parsed
     return data
 
 
@@ -260,4 +272,11 @@ def infer_mcp_server(tool_name: str) -> Optional[str]:
 
 
 def empty_result() -> Dict[str, Any]:
-    return {"profiles": [], "posts": [], "candidates": [], "platforms": []}
+    return {
+        "profiles": [],
+        "posts": [],
+        "candidates": [],
+        "platforms": [],
+        "display_records": [],
+        "images": [],
+    }

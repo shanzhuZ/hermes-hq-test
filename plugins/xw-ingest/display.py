@@ -16,12 +16,107 @@ DT_POST = "post"
 DT_CANDIDATE = "candidate"
 DT_WEB = "web"
 DT_VERDICT = "verdict"
+DT_IMAGE_ANALYSIS = "image_analysis"
 DT_OTHER = "other"
 
 # 与 xa data_type 列兼容的别名（双写时用业务表语义）
 DT_COLLECT_PROFILES = "collect_profiles"
 DT_COLLECT_POSTS = "collect_posts"
 DT_CROSS_CANDIDATES = "cross_platform_candidates"
+
+# 这些工具结果不应写 display 兜底（元数据/脚手架/内部编排）
+_SKIP_FALLBACK_EXACT = frozenset(
+    {
+        "tool_search",
+        "tool_describe",
+        "skill_view",
+        "skill_list",
+        "skills_list",
+        "terminal",
+        "execute_code",
+        "read_file",
+        "write_file",
+        "patch",
+        "search_files",
+        "delegate_task",
+        "cronjob",
+        "todo_write",
+        "memory",
+        "process",
+        "clarify",
+    }
+)
+_SKIP_FALLBACK_PREFIXES = (
+    "xw_",
+    "skill_",
+)
+
+
+def should_write_display_fallback(tool_name: str) -> bool:
+    """是否允许把该工具的原文/schema 写成 display 兜底卡。
+
+    tool_search / skill_view / xw_* 等会把工具说明书或 Skill 正文灌进节点，污染 xa 对齐值。
+    """
+    name = (tool_name or "").strip()
+    if not name:
+        return False
+    low = name.lower()
+    if low in _SKIP_FALLBACK_EXACT:
+        return False
+    for p in _SKIP_FALLBACK_PREFIXES:
+        if low.startswith(p):
+            return False
+    if "skill_view" in low or "tool_search" in low or "tool_describe" in low:
+        return False
+    return True
+
+
+def looks_like_tool_schema(data: Any) -> bool:
+    """识别 tool_describe / 工具目录条目 / tool_search 信封，避免写成业务卡。"""
+    if isinstance(data, str):
+        s = data.strip()
+        if not s:
+            return False
+        if s[0] in "{[":
+            try:
+                data = json.loads(s)
+            except Exception:
+                return False
+        else:
+            return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("parameters") is not None or data.get("inputSchema") is not None:
+        return True
+    if "matches" in data and ("query" in data or "total_available" in data):
+        return True
+    desc = str(data.get("description") or "").strip()
+    name = str(data.get("name") or data.get("title") or "").strip()
+    # 典型：{name, description, source} 工具说明书
+    noise_keys = {
+        "name",
+        "title",
+        "description",
+        "source",
+        "source_name",
+        "type",
+        "parameters",
+        "inputSchema",
+        "metadata",
+    }
+    useful = [k for k in data.keys() if k not in noise_keys and data.get(k) not in (None, "", [], {})]
+    if desc and not useful:
+        if (
+            "Args:" in desc
+            or "参数" in desc
+            or "Usage Example" in desc
+            or "可选值" in desc
+            or name.startswith("mcp__")
+            or name.startswith("xw_")
+            or (name and " " not in name and len(desc) > 40)
+        ):
+            return True
+    return False
 
 _PLATFORM_ZH = {
     "twitter": "X/Twitter",
@@ -313,7 +408,11 @@ def build_tool_fallback_records(
     tool_output_id: Any = None,
 ) -> List[Dict[str, Any]]:
     """无业务映射时：从工具返回拼 1～N 条仅展示记录。"""
+    if not should_write_display_fallback(tool_name):
+        return []
     data = _parse_result(result)
+    if looks_like_tool_schema(data):
+        return []
     url = _first_url(args, data)
     title = ""
     markdown = ""

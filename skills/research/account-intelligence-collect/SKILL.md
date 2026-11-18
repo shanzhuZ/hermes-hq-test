@@ -1,14 +1,14 @@
 ---
 name: account-intelligence-collect
 description: "01账号信息采集。种子账号→可选Maigret跨平台→主页采集→认定→发文→一次输出三节（个人信息/核验依据/发文）。禁画像、禁web_search、禁terminal。Triggers: 账号采集, 账号信息采集, account-intelligence-collect, 01采集。"
-version: 1.0.1
+version: 1.0.2
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [account-intelligence, collect, 账号采集, 01, maigret]
-    related_skills: [account-intelligence-expand, person-public-profile]
+    related_skills: [account-intelligence-expand, account-intelligence-verification, person-public-profile]
 ---
 
 # 01 · 账号信息采集（account-intelligence-collect）
@@ -85,11 +85,19 @@ metadata:
 | `seed` | 只采种子主页；禁止发文、禁止写三节 |
 | `maigret` | 跨平台时 `maigret` MCP；单平台禁止 |
 | `profiles` | 对候选 + 种子 bio 互链采主页；失败跳过；禁止发文 |
-| `account_confirm` | 种子 + 相似候选纳入可信；其余排除；建议 `xw_submit_display_records` |
+| `account_confirm` | 种子 + 相似候选纳入可信；其余排除；建议 `xw_submit_display_records`；**有头像须先做图片流**（见下） |
 | `posts` | **仅**可信账号发文；可 `add_phase_steps` 按平台拆 |
 | `report` | `phase_done(report)` 后输出三节；首行必须是 `## 一、个人信息` |
 
-无 OCR/vision 时：文本依据照常写；头像仅记 URL，标「未做图片流比对」，**不得**因此停住问用户。
+### 图片流（认定前硬要求）
+
+对种子及拟纳入/重点候选的 `avatar_url`，**必须**尝试：
+
+1. `mcp__ocr__perform_ocr`（或等价 OCR）  
+2. `mcp__image_analysis__analyze_image`（头像 URL；对比是否同一人）
+
+结果由钩子写入 `collect_display_records`（`data_type=image_analysis`）与 `collect_images`（原图 HBase/本地 + OCR/Vision）。  
+仅当工具不可用或调用失败时，才可在 2.2 写 URL + 失败原因；**禁止**未调用就写「未做图片流比对」。不得因图片流失败停住问用户。
 
 ## 硬规则
 
@@ -107,5 +115,6 @@ metadata:
 - [ ] 已 `xw_submit_plan`；各步已 `xw_phase_done`  
 - [ ] 全程未用 `terminal` / web_search / browser 补候选或旁路采集  
 - [ ] X 主页/发文优先 twitter MCP（失败备注后 Apify，未用 terminal）  
+- [ ] 有 avatar_url 已调 OCR + image_analysis（失败才可降级备注）  
 - [ ] 先 `phase_done(report)` 再输出三节；成报轮尽量无工具  
 - [ ] 正文以 `## 一、个人信息` 开头，三节齐全  

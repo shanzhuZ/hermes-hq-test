@@ -15,11 +15,12 @@ logger = logging.getLogger(__name__)
 PERSON_SKILL = "person-public-profile"
 COLLECT_SKILL = "account-intelligence-collect"
 EXPAND_SKILL = "account-intelligence-expand"
+VERIFY_SKILL = "account-intelligence-verification"
 # 历史路由态残留：仍识别，但须先 xw_set_skill 绑到业务 Skill
 ROUTER_SKILL = "research-router"
 
-# 业务 Skill（人物写报 + 01 采集 + 02 扩建）
-BUSINESS_SKILLS = (PERSON_SKILL, COLLECT_SKILL, EXPAND_SKILL)
+# 业务 Skill（人物写报 + 01 采集 + 02 扩建 + 03 核查）
+BUSINESS_SKILLS = (PERSON_SKILL, COLLECT_SKILL, EXPAND_SKILL, VERIFY_SKILL)
 
 # 业务 Skill + 历史路由态（路由态可 set_skill；计划仅业务 Skill）
 RESEARCH_SKILLS = BUSINESS_SKILLS + (ROUTER_SKILL,)
@@ -50,6 +51,13 @@ def normalize_business_skill(skill_name: str) -> Optional[str]:
         "02": EXPAND_SKILL,
         "02扩建": EXPAND_SKILL,
         "账号扩建": EXPAND_SKILL,
+        "account-intelligence-verification": VERIFY_SKILL,
+        "account-verification": VERIFY_SKILL,
+        "verification": VERIFY_SKILL,
+        "verify": VERIFY_SKILL,
+        "03": VERIFY_SKILL,
+        "03核查": VERIFY_SKILL,
+        "账号核查": VERIFY_SKILL,
     }
     return aliases.get(s)
 
@@ -81,7 +89,8 @@ def set_task_skill(task_id: str, skill_name: str) -> Dict[str, Any]:
             "error": "invalid_skill",
             "hint": (
                 "skill_name 必须是 person-public-profile / "
-                "account-intelligence-collect / account-intelligence-expand"
+                "account-intelligence-collect / account-intelligence-expand / "
+                "account-intelligence-verification"
             ),
             "got": skill_name,
         }
@@ -1028,9 +1037,40 @@ def is_expand_report(text: str) -> bool:
     return has_2 and has_3 and has_4
 
 
+def is_verify_report(text: str) -> bool:
+    """
+    是否为 03 账号核查三节报告。
+    约定第一行：## 一、账号基础信息
+    """
+    t = (text or "").strip()
+    if not t:
+        return False
+    first = t.splitlines()[0].strip()
+    if not (
+        first.startswith("##")
+        and ("一、账号基础信息" in first or "一、 账号基础信息" in first)
+    ):
+        return False
+    body = t[len(first) :]
+    has_2 = (
+        "## 二、各个平台账号发言及发言观点" in body
+        or "## 二、 各个平台账号发言及发言观点" in body
+    )
+    has_3 = (
+        "## 三、账号核验结果及依据" in body
+        or "## 三、 账号核验结果及依据" in body
+    )
+    return has_2 and has_3
+
+
 def is_final_answer(text: str) -> bool:
-    """任一业务终稿（人物写报 / 01 三节 / 02 四节）。"""
-    return is_v31_report(text) or is_collect_report(text) or is_expand_report(text)
+    """任一业务终稿（人物写报 / 01 三节 / 02 四节 / 03 三节）。"""
+    return (
+        is_v31_report(text)
+        or is_collect_report(text)
+        or is_expand_report(text)
+        or is_verify_report(text)
+    )
 
 
 def save_answer_message(session_id: str, task_id: str, content: str) -> bool:
@@ -1116,7 +1156,7 @@ def save_answer(task_id: str, content: str) -> bool:
     )
 
     skill = str(row.get("skill_name") or "")
-    # 仅人物写报等待 tag；01/02 无打标阶段
+    # 仅人物写报等待 tag；01/02/03 无打标阶段
     if (
         normalize_business_skill(skill) == PERSON_SKILL
         and has_open_tag_phase(task_id)
@@ -1518,26 +1558,35 @@ def persist_normalized(
     step_key: Optional[str] = None,
 ) -> Dict[str, int]:
     """把 normalizer 输出写入业务表，并按 current_phase 双写展示层。"""
-    stats = {"profiles": 0, "posts": 0, "candidates": 0, "display": 0}
+    stats = {
+        "profiles": 0,
+        "posts": 0,
+        "candidates": 0,
+        "display": 0,
+        "images": 0,
+        "images_stored": 0,
+    }
     if not task_id or not isinstance(result_data, dict):
         return stats
     sk = resolve_display_step_key(task_id, step_key)
+    saved_profiles: List[Dict[str, Any]] = []
     for row in result_data.get("profiles") or []:
         if isinstance(row, dict) and row.get("account_id"):
             row = {**row, "task_id": task_id}
             save_profile_row(row)
+            saved_profiles.append(row)
             stats["profiles"] += 1
             if sk and _sync_profile_display(task_id, sk, row):
                 stats["display"] += 1
     posts = result_data.get("posts") or []
+    fixed_posts: List[Dict[str, Any]] = []
     if posts:
-        fixed = []
         for row in posts:
             if isinstance(row, dict) and row.get("content_id"):
-                fixed.append({**row, "task_id": task_id})
-        stats["posts"] = save_post_rows(fixed)
+                fixed_posts.append({**row, "task_id": task_id})
+        stats["posts"] = save_post_rows(fixed_posts)
         if sk:
-            for row in fixed:
+            for row in fixed_posts:
                 if _sync_post_display(task_id, sk, row):
                     stats["display"] += 1
     cands = result_data.get("candidates") or []
@@ -1551,7 +1600,89 @@ def persist_normalized(
             for row in fixed:
                 if _sync_candidate_display(task_id, sk, row):
                     stats["display"] += 1
+    # Vision/OCR 等：normalizer 直接给出展示卡片
+    disp_recs = result_data.get("display_records") or []
+    if sk and disp_recs:
+        stats["display"] += upsert_display_records_batch(task_id, sk, disp_recs)
+
+    # 图片资产：主页/发文发现下载 + OCR/Vision 回填（collect_images + HBase/本地）
+    try:
+        img_stats = _persist_images(
+            task_id,
+            result_data,
+            profiles=saved_profiles,
+            posts=fixed_posts,
+        )
+        stats["images"] = int(img_stats.get("images") or 0)
+        stats["images_stored"] = int(img_stats.get("stored") or 0)
+    except Exception as exc:
+        logger.warning("persist images failed task=%s err=%s", task_id, exc)
     return stats
+
+
+def _persist_images(
+    task_id: str,
+    result_data: Dict[str, Any],
+    *,
+    profiles: Optional[List[Dict[str, Any]]] = None,
+    posts: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, int]:
+    """写入 collect_images；有 URL 则下载并 HBase/本地双写。"""
+    from .image import ingest as image_ingest
+
+    out = {"images": 0, "stored": 0, "failed": 0}
+    task = get_task(task_id) or {}
+    task_type = str(task.get("skill_name") or "")[:32] or None
+
+    # 1) 本批 profile/post 发现入库
+    if profiles or posts:
+        ds = image_ingest.discover_and_store_for_task(
+            task_id,
+            task_type=task_type,
+            profiles=profiles or [],
+            posts=posts or [],
+        )
+        out["images"] += int(ds.get("pending") or 0)
+        out["stored"] += int(ds.get("stored") or 0)
+        out["failed"] += int(ds.get("failed") or 0)
+
+    # 2) Vision/OCR normalizer 给出的 images[]
+    for img in result_data.get("images") or []:
+        if not isinstance(img, dict):
+            continue
+        url = str(img.get("origin_url") or "").strip()
+        if not url:
+            continue
+        out["images"] += 1
+        try:
+            tool_oid = img.get("tool_output_id")
+            try:
+                tool_oid = int(tool_oid) if tool_oid is not None else None
+            except Exception:
+                tool_oid = None
+            res = image_ingest.apply_analysis_for_url(
+                task_id,
+                url,
+                source_type=str(img.get("source_type") or "profile_avatar"),
+                platform=img.get("platform"),
+                account_id=img.get("account_id"),
+                post_id=img.get("post_id"),
+                task_type=task_type,
+                ocr_text=img.get("ocr_text"),
+                vision_text=img.get("vision_text"),
+                analysis_json=img.get("analysis_json"),
+                tool_output_id=tool_oid,
+                content=img.get("content_bytes"),
+                mime_type=img.get("mime_type"),
+            )
+            if res.get("storage_status") == "stored":
+                out["stored"] += 1
+            elif res.get("storage_status") == "failed":
+                out["failed"] += 1
+        except Exception as exc:
+            logger.warning("image analysis ingest fail url=%s err=%s", url[:80], exc)
+            out["failed"] += 1
+    return out
 
 
 def persist_display_fallback(
@@ -1564,12 +1695,14 @@ def persist_display_fallback(
     tool_output_id: Any = None,
     step_key: Optional[str] = None,
 ) -> int:
-    """无业务映射时仅写展示层。"""
+    """无业务映射时仅写展示层（噪声工具 / schema 结果在 display 层已过滤）。"""
     sk = resolve_display_step_key(task_id, step_key)
     if not sk:
         return 0
     from . import display as disp
 
+    if not disp.should_write_display_fallback(tool_name):
+        return 0
     records = disp.build_tool_fallback_records(
         tool_name,
         args,

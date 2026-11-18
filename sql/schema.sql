@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS xw_chat_message (
   task_id             VARCHAR(64)  NULL,
   role                VARCHAR(16)  NOT NULL COMMENT 'user,assistant,system',
   content             MEDIUMTEXT   NOT NULL,
+  payload_json        JSON         NULL COMMENT '前端传入的原始请求 JSON（原样存储，渲染提问用）',
   msg_type            VARCHAR(32)  NOT NULL DEFAULT 'text' COMMENT 'user_input,answer,error',
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_session_id (session_id, id),
@@ -121,3 +122,4 @@ CREATE TABLE IF NOT EXISTS xw_person_tag (
 -- 工具映射业务表见 sql/020_collect_tool_ingest.sql（collect_profiles / collect_posts / cross_platform_candidates）
 -- 打标迁移见 sql/022_xw_person_tag.sql
 -- 前端展示层见 sql/023_collect_display_records.sql（step_key=phase_code）
+-- 图片资产见 sql/025_collect_images.sql（HBase/本地原图 + OCR/Vision）

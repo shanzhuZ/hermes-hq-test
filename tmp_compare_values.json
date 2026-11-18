@@ -1,0 +1,502 @@
+{
+  "xa": {
+    "taskId": "46ad2140-547e-41a7-86e6-3f24588b99c9",
+    "stepKey": "step3_profile_twitter",
+    "taskType": "账号核查",
+    "question": "账号信息集，\"account-intelligence-verification  对下面账号进行核查，x账号@PaperTrailGeo",
+    "node": {
+      "nodeId": "step3_profile_twitter",
+      "type": "step",
+      "stepKey": "step3_profile_twitter",
+      "title": "Twitter Agent 主页采集",
+      "sourceTag": [
+        "开源"
+      ],
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "已入库主页 1 条",
+      "payload": null,
+      "startedAt": "2026-11-11T16:41:04.883",
+      "finishedAt": "2026-11-11T16:41:05.866"
+    },
+    "step_meta": {
+      "title": "Twitter Agent 主页采集",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "dataType": "collect_profiles",
+      "recordCount": 1,
+      "message": "已入库主页 1 条"
+    },
+    "record0": {
+      "id": 3439,
+      "recordTitle": "Twitter · @PaperTrailGeo",
+      "platform": "twitter",
+      "accountId": "2097347211713486848",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "Twitter"
+        },
+        {
+          "label": "账号",
+          "value": "PaperTrailGeo"
+        },
+        {
+          "label": "昵称",
+          "value": "Paper Trail"
+        },
+        {
+          "label": "简介",
+          "value": "Geopolitics through documents, maps and cut-paper animation.\nWatch on YouTube ↓\nHelp fund our next story: https://t.co/YVagS010z0"
+        },
+        {
+          "label": "粉丝数",
+          "value": "125"
+        },
+        {
+          "label": "内容数",
+          "value": "2,500"
+        },
+        {
+          "label": "头像",
+          "value": "https://pbs.twimg.com/profile_images/2109988424325165056/h0ng2LXa.jpg"
+        },
+        {
+          "label": "主页链接",
+          "value": "https://twitter.com/PaperTrailGeo"
+        },
+        {
+          "label": "已认证",
+          "value": "否"
+        },
+        {
+          "label": "可见性",
+          "value": "公开"
+        },
+        {
+          "label": "采集状态",
+          "value": "成功"
+        },
+        {
+          "label": "采集时间",
+          "value": "2026-11-11 16:41:04.996000"
+        }
+      ]
+    },
+    "tree_nodes": [
+      {
+        "id": "step1_input_accounts",
+        "title": "种子账号确认 Agent",
+        "status": "running",
+        "message": "等待 Agent 确认种子账号…"
+      },
+      {
+        "id": "step3_profiles",
+        "title": "MCP/Apify Agent 主页与发文采集",
+        "status": "completed",
+        "message": "各平台主页与发文采集已尝试完毕"
+      },
+      {
+        "id": "step3_profile_twitter",
+        "title": "Twitter Agent 主页采集",
+        "status": "completed",
+        "message": "已入库主页 1 条"
+      },
+      {
+        "id": "step3_post_twitter",
+        "title": "Twitter Agent 发文采集",
+        "status": "completed",
+        "message": "已入库发文 100 条"
+      },
+      {
+        "id": "step3_streams",
+        "title": "发文风格与领域归纳 Agent",
+        "status": "running",
+        "message": "待发博文风格与领域归纳…"
+      },
+      {
+        "id": "step4_text_compare",
+        "title": "文本流 Agent 对比",
+        "status": "pending",
+        "message": ""
+      },
+      {
+        "id": "step4_image_compare",
+        "title": "图片流 Agent 分析",
+        "status": "pending",
+        "message": ""
+      },
+      {
+        "id": "step5_validated",
+        "title": "账号核验 Agent",
+        "status": "pending",
+        "message": ""
+      }
+    ]
+  },
+  "hq_api": {
+    "seed_meta": {
+      "title": "种子主页采集",
+      "status": "completed",
+      "dataType": "collect_profiles",
+      "recordCount": 1
+    },
+    "seed_record0": {
+      "id": 311,
+      "recordTitle": "X/Twitter · @elonmusk",
+      "platform": "twitter",
+      "accountId": "44196397",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "X/Twitter"
+        },
+        {
+          "label": "账号",
+          "value": "elonmusk"
+        },
+        {
+          "label": "账号ID",
+          "value": "44196397"
+        },
+        {
+          "label": "昵称",
+          "value": "Elon Musk"
+        },
+        {
+          "label": "简介",
+          "value": "https://t.co/ZdBx5WABYx"
+        },
+        {
+          "label": "主页",
+          "value": "https://twitter.com/elonmusk"
+        },
+        {
+          "label": "头像",
+          "value": "https://pbs.twimg.com/profile_images/2122506092437504001/NSS4RHyZ.jpg"
+        },
+        {
+          "label": "粉丝数",
+          "value": "240,663,944"
+        },
+        {
+          "label": "认证",
+          "value": "0"
+        },
+        {
+          "label": "可见性",
+          "value": "public"
+        },
+        {
+          "label": "采集状态",
+          "value": "success"
+        }
+      ]
+    },
+    "profiles_meta": {
+      "title": "候选主页采集",
+      "status": "completed",
+      "dataType": "collect_profiles",
+      "recordCount": 1
+    },
+    "profiles_record0": {
+      "id": 315,
+      "recordTitle": "tool_search",
+      "platform": null,
+      "accountId": null,
+      "fields": [
+        {
+          "label": "工具返回",
+          "value": "{\"query\": \"apify run actor scraper dataset items\", \"total_available\": 119, \"matches\": [{\"name\": \"mcp__firecrawl__firecrawl_monitor_run\", \"source\": \"mcp\", \"source_name\": \"mcp-firecrawl\", \"description\": \"\\nTrigger a monitor check immediately, outside its normal schedule. Returns the queued check.\\n\\n**Usage Example:**\\n```json\\n{ \\\"name\\\": \\\"firecrawl_monitor_run\\\", \\\"arguments\\\": { \\\"id\\\": \\\"mon_abc123\\\" } }\\n```\\n\"}, {\"name\": \"mcp__apify__list_prompts\", \"source\": \"mcp\", \"source_name\": \"mcp-apify\", \"description\": \"List available prompts from MCP server 'apify'\"}, {\"name\": \"mcp__apify__list_resources\", \"source\": \"mcp\", \"source_name\": \"mcp-apify\", \"description\": \"List available resources from MCP server 'apify'\"}, {\"name\": \"mcp__apify__read_resource\", \"source\": \"mcp\", \"source_name\": \"mcp-apify\", \"description\": \"Read a resource by URI from MCP server 'apify'\"}, {\"name\": \"mcp__apify__get_prompt\", \"source\": \"mcp\", \"source_name\": \"mcp-apify\", \"description\": \"Get a prompt by name from MCP server 'apify'\"}, {\"name\": \"mcp__weibo__get_trendings\", \"source\": \"mcp\", \"source_name\": \"mcp-weibo\", \"description\": \"Get the current hot search topics on Weibo.\\n    \\nReturns:\\n    list[dict]: List of di…"
+        }
+      ]
+    },
+    "posts_meta": {
+      "title": "可信账号发文",
+      "status": "completed",
+      "dataType": "collect_posts",
+      "recordCount": 20
+    },
+    "posts_record0": {
+      "id": 323,
+      "recordTitle": "X/Twitter · 2122577169863885235",
+      "platform": "twitter",
+      "accountId": "elonmusk",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "X/Twitter"
+        },
+        {
+          "label": "账号ID",
+          "value": "elonmusk"
+        },
+        {
+          "label": "类型",
+          "value": "post"
+        },
+        {
+          "label": "正文",
+          "value": "Relentless reinforcement learning must feel like Edge of Tomorrow to superintelligence"
+        },
+        {
+          "label": "链接",
+          "value": "https://twitter.com/i/status/2122577169863885235"
+        },
+        {
+          "label": "发布时间",
+          "value": "2026-11-17 06:26:47"
+        },
+        {
+          "label": "点赞",
+          "value": "2,586"
+        },
+        {
+          "label": "转发",
+          "value": "249"
+        },
+        {
+          "label": "内容ID",
+          "value": "2122577169863885235"
+        }
+      ]
+    }
+  },
+  "hq_db": {
+    "display_by_step": {
+      "account_confirm": [
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "mcp__ocr__perform_ocr",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"mcp__ocr__perform_ocr\"}, {\"label\": \"摘要\", \"value\": \"Perform OCR on the provided input.\\n\\nArgs:\\n    input_data: File path, URL, or base64 encoded image data\\n    language: Tesseract language co"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "mcp__image_analysis__analyze_image",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"mcp__image_analysis__analyze_image\"}, {\"label\": \"摘要\", \"value\": \"通用单图多模态视觉分析工具（基于 Perplexity PPLX 模型）。\\n\\n支持本地图片文件路径（自动转 Base64）或在线图片 URL，结合上下文文本与自定义提示词进行深度视觉理解。\"}]"
+        },
+        {
+          "data_type": "image_analysis",
+          "source_table": "tool_event",
+          "title": "OCR · https://pbs.twimg.com/profile_images/21225060924…",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"图片\", \"value\": \"https://pbs.twimg.com/profile_images/2122506092437504001/NSS4RHyZ_400x400.jpg\"}, {\"label\": \"分析类型\", \"value\": \"OCR\"}, {\"label\": \"分析结果\", \"value\": \"= .\"}, {\"label\": \"语言\", \"value\": \"eng\"}]"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "vision_analyze",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"正文摘录\", \"value\": \"[{'type': 'text', 'text': 'Image loaded into your context — you can see it natively now. Use your built-in vision to answer the user.\\\\n\\\\nQuestion: 这是 Twitter @elonmusk 的头像。请描述主体（人物/图案）、面貌特征"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "xw_submit_display_records",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"xw_submit_display_records\"}, {\"label\": \"摘要\", \"value\": \"向前端展示层 collect_display_records 显式提交卡片（认定结论等无采集工具结果的节点建议调用）。采集类工具一般由后台钩子自动双写，无需本工具。step_key 默认为当前 current_phase；也可显式传入本任务已有 phase_code。\"}]"
+        }
+      ],
+      "maigret": [
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "mcp__maigret__collect_accounts",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"mcp__maigret__collect_accounts\"}, {\"label\": \"摘要\", \"value\": \"【01 采集 · 步骤 2】跨平台用户名扫描，返回候选账号列表（summary.accounts）。\\n\\n仅作候选发现，禁止根据本工具返回写报告或画像。\\n下一步由 Skill 步骤 3 对各候选采主页（MCP 或 Apify）。\\n\\n参数: username（"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "mcp__maigret__collect_accounts",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"工具返回\", \"value\": \"{\\\"result\\\": \\\"{\\\\n  \\\\\\\"username\\\\\\\": \\\\\\\"elonmusk\\\\\\\",\\\\n  \\\\\\\"resolve\\\\\\\": {\\\\n    \\\\\\\"source\\\\\\\": \\\\\\\"username\\\\\\\"\\\\n  },\\\\n  \\\\\\\"scan_mode\\\\\\\": \\\\\\\"top_15\\\\\\\",\\\\n  \\\\\\\"json_format\\\\\\\": \\"
+        }
+      ],
+      "planning": [
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "account-intelligence-collect",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"account-intelligence-collect\"}, {\"label\": \"摘要\", \"value\": \"01账号信息采集。种子账号→可选Maigret跨平台→主页采集→认定→发文→一次输出三节（个人信息/核验依据/发文）。禁画像、禁web_search、禁terminal。Triggers: 账号采集, 账号信息采集, account-intelligence-colle"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "account-intelligence-collect",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"account-intelligence-collect\"}, {\"label\": \"正文摘录\", \"value\": \"# 01 采集规则（薄版 · hermes-hq-test）\\n\\n## 模式\\n\\n- **跨平台（默认）**：seed → maigret → profiles → account_confirm → posts → report  \\n- **单平台**：用户"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "account-intelligence-collect",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"account-intelligence-collect\"}, {\"label\": \"正文摘录\", \"value\": \"# 01 采集报告模板（三节）\\n\\n**硬规则：正文第一行必须是 `## 一、个人信息`**（允许仅前导空白）。  \\n禁止在第一节前写进度句、步骤号、task_id、分隔线等。\\n\\n```markdown\\n## 一、个人信息\\n\\n【平台·@handle】\\"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "xw_set_skill",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"xw_set_skill\"}, {\"label\": \"摘要\", \"value\": \"将当前任务绑定到业务 Skill 并写回 MySQL skill_name。任务若仍为 auto/research-router，须先调用本工具，再 skill_view / xw_submit_plan。可选值：person-public-profile（人物公开资料写报）、account-inte"
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "xw_submit_plan",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"xw_submit_plan\"}, {\"label\": \"摘要\", \"value\": \"业务粗进度：提交粗粒度执行计划并入库。仅当任务已绑定 person-public-profile / account-intelligence-collect / account-intelligence-expand / account-intelligence-verification 时可调"
+        }
+      ],
+      "posts": [
+        {
+          "data_type": "collect_posts",
+          "source_table": "collect_posts",
+          "title": "X/Twitter · 2122577169863885235",
+          "platform": "twitter",
+          "account_id": "elonmusk",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号ID\", \"value\": \"elonmusk\"}, {\"label\": \"类型\", \"value\": \"post\"}, {\"label\": \"正文\", \"value\": \"Relentless reinforcement learning must feel like Edge of Tomorrow to superintell"
+        },
+        {
+          "data_type": "collect_posts",
+          "source_table": "collect_posts",
+          "title": "X/Twitter · 2122576221846253837",
+          "platform": "twitter",
+          "account_id": "elonmusk",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号ID\", \"value\": \"elonmusk\"}, {\"label\": \"类型\", \"value\": \"post\"}, {\"label\": \"正文\", \"value\": \"Starship 42 https://t.co/qcnoZ74uXS\"}, {\"label\": \"链接\", \"value\": \"https://twitter"
+        },
+        {
+          "data_type": "collect_posts",
+          "source_table": "collect_posts",
+          "title": "X/Twitter · 2122573303994896678",
+          "platform": "twitter",
+          "account_id": "elonmusk",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号ID\", \"value\": \"elonmusk\"}, {\"label\": \"类型\", \"value\": \"post\"}, {\"label\": \"正文\", \"value\": \"RT @Cyber_Trailer: FSD knowledge is slowly matriculating down to the dumbest mem"
+        },
+        {
+          "data_type": "collect_posts",
+          "source_table": "collect_posts",
+          "title": "X/Twitter · 2122572107116642664",
+          "platform": "twitter",
+          "account_id": "elonmusk",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号ID\", \"value\": \"elonmusk\"}, {\"label\": \"类型\", \"value\": \"post\"}, {\"label\": \"正文\", \"value\": \"How can Grok @Bot be more helpful?\"}, {\"label\": \"链接\", \"value\": \"https://twitter."
+        },
+        {
+          "data_type": "collect_posts",
+          "source_table": "collect_posts",
+          "title": "X/Twitter · 2122569434158002642",
+          "platform": "twitter",
+          "account_id": "elonmusk",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号ID\", \"value\": \"elonmusk\"}, {\"label\": \"类型\", \"value\": \"post\"}, {\"label\": \"正文\", \"value\": \"RT @JasonBud: Grok @bot will do whatever it takes to get a task done for you, ev"
+        }
+      ],
+      "profiles": [
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "tool_search",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"工具返回\", \"value\": \"{\\\"query\\\": \\\"apify run actor scraper dataset items\\\", \\\"total_available\\\": 119, \\\"matches\\\": [{\\\"name\\\": \\\"mcp__firecrawl__firecrawl_monitor_run\\\", \\\"source\\\": \\\"mcp\\\", \\\"source_name\\\": \\\"mc"
+        }
+      ],
+      "seed": [
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "mcp__twitter__get_user_info",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"mcp__twitter__get_user_info\"}, {\"label\": \"摘要\", \"value\": \"Get a user's profile metadata by screen name OR numeric user ID.\\n\\nCaller must provide exactly one of `screen_name` / `user_id`.\\n\\nArg"
+        },
+        {
+          "data_type": "collect_profiles",
+          "source_table": "collect_profiles",
+          "title": "X/Twitter · @elonmusk",
+          "platform": "twitter",
+          "account_id": "44196397",
+          "fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号\", \"value\": \"elonmusk\"}, {\"label\": \"账号ID\", \"value\": \"44196397\"}, {\"label\": \"昵称\", \"value\": \"Elon Musk\"}, {\"label\": \"简介\", \"value\": \"https://t.co/ZdBx5WABYx\"}, {\"label\": "
+        },
+        {
+          "data_type": "other",
+          "source_table": "tool_event",
+          "title": "xw_phase_done",
+          "platform": null,
+          "account_id": null,
+          "fields": "[{\"label\": \"标题\", \"value\": \"xw_phase_done\"}, {\"label\": \"摘要\", \"value\": \"research Skill 粗进度：标记当前粗阶段完成，并自动激活下一步。每完成一个计划步骤后调用一次；phase_code 须与 xw_submit_plan / xw_add_phase_steps 中一致。若该节点下仍有 pending/running 子节点，会拒绝收口父节点。\"}]"
+        }
+      ]
+    },
+    "collect_profiles": [
+      {
+        "platform": "twitter",
+        "account_id": "44196397",
+        "account_handle": "elonmusk",
+        "display_name": "Elon Musk",
+        "follower_count": 240663944,
+        "avatar_url": "https://pbs.twimg.com/profile_images/2122506092437504001/NSS4RHyZ.jpg"
+      }
+    ],
+    "collect_posts_sample": [
+      {
+        "platform": "twitter",
+        "account_id": "elonmusk",
+        "content_id": "2122507521185214633",
+        "t": "RT @XFreeze: Deep in the Amazon rainforest, MrBeast was still connected to the whole world, all than"
+      },
+      {
+        "platform": "twitter",
+        "account_id": "elonmusk",
+        "content_id": "2122510166876987419",
+        "t": "RT @cb_doge: SpaceXSI’s Colossus I is helping fund $3.26 million in home repairs, paid local jobs an"
+      },
+      {
+        "platform": "twitter",
+        "account_id": "elonmusk",
+        "content_id": "2122510367267905683",
+        "t": "RT @firesidealpha: Dylan Patel says all of Elon Musk’s data centers 'use less water than three In-N-"
+      }
+    ],
+    "good_display_samples": [
+      {
+        "step_key": "seed",
+        "data_type": "collect_profiles",
+        "source_table": "collect_profiles",
+        "record_title": "X/Twitter · @elonmusk",
+        "display_fields": "[{\"label\": \"平台\", \"value\": \"X/Twitter\"}, {\"label\": \"账号\", \"value\": \"elonmusk\"}, {\"label\": \"账号ID\", \"value\": \"44196397\"}, {\"label\": \"昵称\", \"value\": \"Elon Musk\"}, {\"label\": \"简介\", \"value\": \"https://t.co/ZdBx5WABYx\"}, {\"label\": \"主页\", \"value\": \"https://twitter.com/elonmusk\"}, {\"label\": \"头像\", \"value\": \"https://pbs.twimg.com/profile_images/2122506092437504001/NSS4RHyZ.jpg\"}, {\"label\": \"粉丝数\", \"value\": \"240,663,944\"}, {\"label\": \"认证\", \"value\": \"0\"}, {\"label\": \"可见性\", \"value\": \"public\"}, {\"label\": \"采集状态\", \"value\": \"success\"}]"
+      },
+      {
+        "step_key": "account_confirm",
+        "data_type": "image_analysis",
+        "source_table": "tool_event",
+        "record_title": "OCR · https://pbs.twimg.com/profile_images/21225060924…",
+        "display_fields": "[{\"label\": \"图片\", \"value\": \"https://pbs.twimg.com/profile_images/2122506092437504001/NSS4RHyZ_400x400.jpg\"}, {\"label\": \"分析类型\", \"value\": \"OCR\"}, {\"label\": \"分析结果\", \"value\": \"= .\"}, {\"label\": \"语言\", \"value\": \"eng\"}]"
+      },
+      {
+        "step_key": "account_confirm",
+        "data_type": "verdict",
+        "source_table": "manual",
+        "record_title": "44196397",
+        "display_fields": "[{\"label\": \"平台\", \"value\": \"Twitter / X\"}, {\"label\": \"handle\", \"value\": \"@elonmusk\"}, {\"label\": \"认定结论\", \"value\": \"纳入采集（种子账号）\"}, {\"label\": \"文本依据\", \"value\": \"昵称 Elon Musk，账号 ID 44196397（2009-06-02 注册），粉丝 240,663,944，推文 112,310，is_blue_verified=true\"}, {\"label\": \"图片依据\", \"value\": \"头像 OCR 未见文字；视觉核查为发射塔/机械臂照片（非人像），无同人比对意义；vision API 未配置密钥，已改用内置视觉读取即时核验\"}, {\"label\": \"跨平台候选\", \"value\": \"maigret 两次超时无候选，本次未纳入其他平台账号\"}]"
+      }
+    ]
+  }
+}

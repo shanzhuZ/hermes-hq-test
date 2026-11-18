@@ -68,7 +68,8 @@ def _require_plan_task(session_id: str = "", **kwargs: Any) -> Dict[str, Any]:
             "message": (
                 "当前仍为 research-router/auto，请先调用 xw_set_skill"
                 "（person-public-profile / account-intelligence-collect / "
-                "account-intelligence-expand），再 submit_plan / phase_done"
+                "account-intelligence-expand / account-intelligence-verification），"
+                "再 submit_plan / phase_done"
             ),
             "skill": skill,
         }
@@ -78,8 +79,9 @@ def _require_plan_task(session_id: str = "", **kwargs: Any) -> Dict[str, Any]:
             "error": "skill_not_supported",
             "message": (
                 "粗进度规划仅支持 person-public-profile（人物公开资料写报）、"
-                "account-intelligence-collect（01账号采集）"
-                "或 account-intelligence-expand（02账号扩建）"
+                "account-intelligence-collect（01账号采集）、"
+                "account-intelligence-expand（02账号扩建）"
+                "或 account-intelligence-verification（03账号核查）"
             ),
             "skill": skill,
         }
@@ -157,14 +159,8 @@ def on_post_tool_call(
         )
         if failed:
             return
-        if tool_name in (
-            "xw_submit_plan",
-            "xw_phase_done",
-            "xw_set_skill",
-            "xw_add_phase_steps",
-            "xw_submit_tags",
-            "xw_submit_display_records",
-        ):
+        # xw_* 编排工具：已在各自 handler 写库，禁止再走 normalizer/兜底
+        if (tool_name or "").startswith("xw_"):
             return
 
         # 工具返回 → 字段映射 → collect_* 业务表 + display 双写（step_key=current_phase）
@@ -184,38 +180,57 @@ def on_post_tool_call(
             mapped = norm_dispatch(tool_name, result, ctx)
             stats = store.persist_normalized(xw_task, mapped)
             mapped_any = bool(
-                stats.get("profiles") or stats.get("posts") or stats.get("candidates")
+                stats.get("profiles")
+                or stats.get("posts")
+                or stats.get("candidates")
+                or stats.get("display")
+                or stats.get("images")
+                or stats.get("images_stored")
             )
             if mapped_any or stats.get("display"):
                 logger.info(
-                    "xw-ingest mapped tool=%s profiles=%s posts=%s candidates=%s display=%s phase=%s",
+                    "xw-ingest mapped tool=%s profiles=%s posts=%s candidates=%s display=%s images=%s phase=%s",
                     tool_name,
                     stats.get("profiles"),
                     stats.get("posts"),
                     stats.get("candidates"),
                     stats.get("display"),
+                    stats.get("images"),
                     (row.get("current_phase") or ""),
                 )
         except Exception as e:
             logger.warning("xw-ingest normalize/persist skip: %s", e)
 
-        # 无业务映射：仍写展示层，保证自建/未映射节点前端可点
+        # 无业务映射：仅对「允许兜底」的工具写展示层；已注册 normalizer / 噪声工具一律跳过
         if not mapped_any:
             try:
-                n_disp = store.persist_display_fallback(
-                    xw_task,
-                    tool_name=tool_name,
-                    args=args,
-                    result=result,
-                    tool_call_id=tcid,
-                    tool_output_id=event_id,
-                )
-                if n_disp:
-                    logger.info(
-                        "xw-ingest display-only tool=%s n=%s phase=%s",
+                from . import display as disp
+                from .normalizers.registry import resolve as norm_resolve
+
+                allow_fb = disp.should_write_display_fallback(tool_name)
+                has_handler = norm_resolve(tool_name) is not None
+                if allow_fb and not has_handler:
+                    n_disp = store.persist_display_fallback(
+                        xw_task,
+                        tool_name=tool_name,
+                        args=args,
+                        result=result,
+                        tool_call_id=tcid,
+                        tool_output_id=event_id,
+                    )
+                    if n_disp:
+                        logger.info(
+                            "xw-ingest display-only tool=%s n=%s phase=%s",
+                            tool_name,
+                            n_disp,
+                            (row.get("current_phase") or ""),
+                        )
+                elif not allow_fb or has_handler:
+                    logger.debug(
+                        "xw-ingest display fallback blocked tool=%s allow=%s handler=%s",
                         tool_name,
-                        n_disp,
-                        (row.get("current_phase") or ""),
+                        allow_fb,
+                        has_handler,
                     )
             except Exception as e:
                 logger.warning("xw-ingest display fallback skip: %s", e)
@@ -512,7 +527,8 @@ def register(ctx) -> None:
                 "任务若仍为 auto/research-router，须先调用本工具，再 skill_view / xw_submit_plan。"
                 "可选值：person-public-profile（人物公开资料写报）、"
                 "account-intelligence-collect（01账号采集）、"
-                "account-intelligence-expand（02账号扩建）。"
+                "account-intelligence-expand（02账号扩建）、"
+                "account-intelligence-verification（03账号核查）。"
             ),
             "parameters": {
                 "type": "object",
@@ -521,7 +537,8 @@ def register(ctx) -> None:
                         "type": "string",
                         "description": (
                             "业务 Skill：person-public-profile / "
-                            "account-intelligence-collect / account-intelligence-expand"
+                            "account-intelligence-collect / account-intelligence-expand / "
+                            "account-intelligence-verification"
                         ),
                     },
                 },
@@ -540,7 +557,7 @@ def register(ctx) -> None:
             "description": (
                 "业务粗进度：提交粗粒度执行计划并入库。"
                 "仅当任务已绑定 person-public-profile / account-intelligence-collect / "
-                "account-intelligence-expand 时可调用"
+                "account-intelligence-expand / account-intelligence-verification 时可调用"
                 "（路由态须先 xw_set_skill）。必须传入 steps（由模型自主规划）；禁止 use_default。"
             ),
             "parameters": {

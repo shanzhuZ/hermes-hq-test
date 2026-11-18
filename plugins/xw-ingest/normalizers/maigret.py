@@ -64,18 +64,39 @@ def _youtube_channel_id_from_item(item: Dict[str, Any]) -> Optional[str]:
 
 def normalize_candidates(raw: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
     data = raw if isinstance(raw, dict) else {}
-    summary = data.get("summary") or data
+    # 说明书 / 空调用：无 summary/accounts 则不产出
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else None
+    if summary is None and isinstance(data.get("accounts"), list):
+        summary = data
+    if summary is None:
+        summary = {}
     accounts = summary.get("accounts") or data.get("accounts") or []
+    seed_username = first_str(
+        data.get("username"),
+        summary.get("username") if isinstance(summary, dict) else None,
+        (ctx.get("tool_args") or {}).get("username")
+        if isinstance(ctx.get("tool_args"), dict)
+        else None,
+    )
     rows: List[Dict[str, Any]] = []
     platforms: List[str] = []
     for item in accounts if isinstance(accounts, list) else []:
         if not isinstance(item, dict):
             continue
         platform = _platform_slug(item)
-        account_id = first_str(item.get("account_id"), item.get("uid"), item.get("url"))
+        handle = (
+            first_str(item.get("username"), item.get("handle"))
+            or _handle_from_url(str(item.get("url") or ""))
+            or seed_username
+        )
+        account_id = first_str(
+            item.get("account_id"),
+            item.get("uid"),
+            item.get("url"),
+            handle,
+        )
         if not platform or not account_id:
             continue
-        handle = first_str(item.get("username"), item.get("handle")) or _handle_from_url(str(account_id))
         if platform == "youtube":
             yt_cid = _youtube_channel_id_from_item(item)
             if yt_cid:
@@ -85,6 +106,9 @@ def normalize_candidates(raw: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
             if "github.com" in aid or "gist.github" in aid or aid.startswith("http"):
                 account_id = handle
         platforms.append(platform)
+        evidence = item.get("evidence")
+        if not evidence:
+            evidence = {"url": item.get("url"), "sitename": item.get("sitename"), "ids": item.get("ids")}
         rows.append(
             {
                 "task_id": ctx["task_id"],
@@ -92,7 +116,7 @@ def normalize_candidates(raw: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
                 "account_id": str(account_id)[:128],
                 "account_handle": handle,
                 "confidence": item.get("confidence"),
-                "evidence_json": item.get("evidence") or {},
+                "evidence_json": evidence or {},
                 "match_strategy": "maigret",
                 "status": item.get("status", "candidate"),
                 "raw_json": item,

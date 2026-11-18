@@ -31,8 +31,13 @@ twitter MCP 暂时搜不到时：再 `tool_search`/`tool_describe`；仍失败 �
 - 仅对可信账号；Twitter 优先 MCP 拉帖；微博/YouTube 等同理  
 - 多平台用 `xw_add_phase_steps(parent_code=posts, …)`  
 
+## 图片流
+
+- 有 `avatar_url` → 必须调 OCR + `mcp__image_analysis__analyze_image`  
+- Hook 写入：`collect_display_records`（`image_analysis`）+ `collect_images`（原图 HBase/本地 + OCR/Vision 回填）  
+- 工具失败：记 URL + 原因，继续认定  
+
 ## 本仓库暂缓（相对 xa 全量 01）
 
-- 图片资产 HBase / `image_pipeline`  
+- 独立 `image_pipeline` 常驻进程（钩子内联发现/下载即可；可手动 `scripts/run_image_pipeline.py`）  
 - 视频子节点 / `video_report`  
-- OCR/vision 硬门槛（有则用，无则登记 URL 继续）  

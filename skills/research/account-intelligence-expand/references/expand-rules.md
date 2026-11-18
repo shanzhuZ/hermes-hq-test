@@ -27,12 +27,18 @@ twitter MCP 暂时搜不到：再 `tool_search`/`tool_describe`；仍失败 → 
 2. Apify  
 3. 失败跳过该候选，在第三节写事实原因  
 
+## 图片流（必做）
+
+- 有 `avatar_url` → 必须调 `mcp__ocr__*` + `mcp__image_analysis__analyze_image`  
+- 入库：Hook → `collect_display_records` + `collect_images`（HBase/本地原图，OCR/Vision 回填）  
+- 工具全不可用或调用失败：记 URL + 失败原因，**不得**假装已比对  
+
 ## 认定
 
-- HIGH：文本（及可选图片）依据支持同一人  
+- HIGH：文本 + 图片流（若有）依据支持同一人  
 - 用 `xw_submit_display_records` 写认定卡片（`data_type=verdict`，含等级）  
 
 ## 本仓库暂缓（相对 xa 全量 02）
 
-- 图片资产 HBase / `image_pipeline`（有则用，无则登记 URL）  
+- 独立 `image_pipeline` 常驻进程（钩子内联；可补跑 `scripts/run_image_pipeline.py`）  
 - 视频子节点  

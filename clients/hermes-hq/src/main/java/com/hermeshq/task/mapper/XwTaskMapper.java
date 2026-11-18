@@ -21,7 +21,11 @@ public interface XwTaskMapper {
 
     int insertUserMessage(@Param("sessionId") String sessionId,
                           @Param("taskId") String taskId,
-                          @Param("content") String content);
+                          @Param("content") String content,
+                          @Param("payloadJson") String payloadJson);
+
+    /** 任务首条用户提问（含 payload_json，历史/节点渲染用）。 */
+    Map<String, Object> selectUserInput(@Param("taskId") String taskId);
 
     Map<String, Object> selectTaskById(@Param("taskId") String taskId);
 
@@ -41,10 +45,26 @@ public interface XwTaskMapper {
 
     List<Map<String, Object>> selectPhasesByTaskId(@Param("taskId") String taskId);
 
+    Map<String, Object> selectPhaseByCode(@Param("taskId") String taskId,
+                                         @Param("phaseCode") String phaseCode);
+
+    List<Map<String, Object>> selectDisplayRecordsByStepKey(@Param("taskId") String taskId,
+                                                            @Param("stepKey") String stepKey);
+
+    Map<String, Object> selectToolEventById(@Param("taskId") String taskId,
+                                           @Param("id") long id);
+
     int countHistoryTasks(@Param("skillName") String skillName, @Param("status") String status);
 
     List<Map<String, Object>> selectHistoryTasks(@Param("skillName") String skillName,
                                                  @Param("status") String status,
                                                  @Param("offset") int offset,
                                                  @Param("limit") int limit);
+
+    /** 按 msg_type 取最近一条消息（answer / cancelled / user_input 等）。 */
+    Map<String, Object> selectLatestMessageByType(@Param("taskId") String taskId,
+                                                 @Param("msgType") String msgType);
+
+    /** 人物写报标签（成报附属）；表不存在时由调用方吞异常。 */
+    List<Map<String, Object>> selectPersonTagsByTaskId(@Param("taskId") String taskId);
 }

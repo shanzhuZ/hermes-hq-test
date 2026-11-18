@@ -14,9 +14,27 @@
     </insert>
 
     <insert id="insertUserMessage">
-        INSERT INTO xw_chat_message (session_id, task_id, role, content, msg_type)
-        VALUES (#{sessionId}, #{taskId}, 'user', #{content}, 'user_input')
+        INSERT INTO xw_chat_message (session_id, task_id, role, content, payload_json, msg_type)
+        VALUES (#{sessionId}, #{taskId}, 'user', #{content},
+                <choose>
+                    <when test="payloadJson != null and payloadJson != ''">
+                        CAST(#{payloadJson} AS JSON)
+                    </when>
+                    <otherwise>
+                        NULL
+                    </otherwise>
+                </choose>,
+                'user_input')
     </insert>
+
+    <select id="selectUserInput" resultType="java.util.HashMap">
+        SELECT id, session_id, task_id, role, content, payload_json, msg_type, created_at
+        FROM xw_chat_message
+        WHERE task_id = #{taskId}
+          AND msg_type = 'user_input'
+        ORDER BY id ASC
+        LIMIT 1
+    </select>
 
     <select id="selectTaskById" resultType="java.util.HashMap">
         SELECT t.task_id, t.session_id, t.skill_name, t.status, t.user_message,
@@ -89,6 +107,31 @@
         ORDER BY seq ASC, id ASC
     </select>
 
+    <select id="selectPhaseByCode" resultType="java.util.HashMap">
+        SELECT id, task_id, phase_code, phase_name, parent_code, seq, status, message,
+               started_at, finished_at, created_at, updated_at
+        FROM xw_task_phase
+        WHERE task_id = #{taskId} AND phase_code = #{phaseCode}
+        LIMIT 1
+    </select>
+
+    <select id="selectDisplayRecordsByStepKey" resultType="java.util.HashMap">
+        SELECT id, task_id, step_key, data_type, source_table, source_ref,
+               platform, account_id, stream_type, record_title, display_fields,
+               created_at, updated_at
+        FROM collect_display_records
+        WHERE task_id = #{taskId} AND step_key = #{stepKey}
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectToolEventById" resultType="java.util.HashMap">
+        SELECT id, task_id, tool_call_id, tool_name, mcp_server,
+               tool_args, tool_output, status, duration_ms, created_at, updated_at
+        FROM xw_tool_event
+        WHERE task_id = #{taskId} AND id = #{id}
+        LIMIT 1
+    </select>
+
     <select id="countHistoryTasks" resultType="int">
         SELECT COUNT(1)
         FROM xw_chat_task t
@@ -106,7 +149,16 @@
         SELECT t.task_id, t.session_id, t.skill_name, t.status, t.current_phase,
                t.user_message, t.answer_markdown, t.error_message,
                t.started_at, t.finished_at, t.created_at,
-               s.hermes_session_id, s.title AS session_title
+               s.hermes_session_id, s.title AS session_title,
+               (
+                   SELECT u.payload_json
+                   FROM xw_chat_message u
+                   WHERE u.task_id = t.task_id
+                     AND u.msg_type = 'user_input'
+                     AND u.payload_json IS NOT NULL
+                   ORDER BY u.id ASC
+                   LIMIT 1
+               ) AS payload_json
         FROM xw_chat_task t
         LEFT JOIN xw_chat_session s ON s.session_id = t.session_id
         <where>
@@ -119,6 +171,22 @@
         </where>
         ORDER BY t.created_at DESC
         LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="selectLatestMessageByType" resultType="java.util.HashMap">
+        SELECT id, session_id, task_id, role, content, payload_json, msg_type, created_at
+        FROM xw_chat_message
+        WHERE task_id = #{taskId}
+          AND msg_type = #{msgType}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPersonTagsByTaskId" resultType="java.util.HashMap">
+        SELECT dimension_code, value, confidence, evidence, source_url, created_at, updated_at
+        FROM xw_person_tag
+        WHERE task_id = #{taskId}
+        ORDER BY dimension_code ASC
     </select>
 
 </mapper>

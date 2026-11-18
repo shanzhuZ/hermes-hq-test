@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from . import firecrawl, maigret, twitter, web_search, weibo, youtube
+from . import firecrawl, maigret, twitter, vision, web_search, weibo, youtube
 from .base import empty_result, first_str, normalize_mcp_tool_name, unwrap_tool_payload
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,15 @@ REGISTRY: Dict[str, Tuple[Handler, str]] = {
     "mcp_weibo_get_feeds": (weibo.normalize_posts, "posts"),
     "mcp_weibo_get_user_feeds": (weibo.normalize_posts, "posts"),
     "mcp_weibo_search_content": (weibo.normalize_posts, "posts"),
+    # Vision / OCR → 展示层图片流（不写 profiles/posts）
+    "mcp_image_analysis_analyze_image": (vision.normalize_analyze_image, "vision"),
+    "mcp_image_analysis_batch_analyze_images": (vision.normalize_batch_analyze, "vision"),
+    "mcp_image_analysis_audit_china_sensitivity": (vision.normalize_audit, "vision"),
+    "mcp_ocr_perform_ocr": (vision.normalize_ocr, "ocr"),
+    "mcp_ocr_image_to_data": (vision.normalize_ocr, "ocr"),
+    "mcp_ocr_perform_batch_ocr": (vision.normalize_ocr, "ocr"),
+    # Hermes 内置视觉（非 MCP）
+    "vision_analyze": (vision.normalize_vision_analyze, "vision"),
     # 网页检索 → 候选
     "web_search": (web_search.normalize_candidates, "candidates"),
     "firecrawl_search": (web_search.normalize_candidates, "candidates"),
@@ -54,6 +63,18 @@ def resolve(tool_name: str) -> Optional[Tuple[Handler, str]]:
         return web_search.normalize_candidates, "candidates"
     if "maigret" in low and ("collect" in low or "search" in low):
         return maigret.normalize_candidates, "candidates"
+    if "image_analysis" in low or "image-analysis" in low:
+        if "batch" in low:
+            return vision.normalize_batch_analyze, "vision"
+        if "audit" in low:
+            return vision.normalize_audit, "vision"
+        return vision.normalize_analyze_image, "vision"
+    if low.startswith("mcp_ocr_") or ("ocr" in low and "perform" in low):
+        return vision.normalize_ocr, "ocr"
+    if "ocr" in low and ("image_to_data" in low or "batch" in low):
+        return vision.normalize_ocr, "ocr"
+    if low in ("vision_analyze", "vision_analyse") or low.endswith("_vision_analyze"):
+        return vision.normalize_vision_analyze, "vision"
     return None
 
 
@@ -93,6 +114,8 @@ def dispatch(tool_name: str, raw: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
         out.setdefault("posts", [])
         out.setdefault("candidates", [])
         out.setdefault("platforms", [])
+        out.setdefault("display_records", [])
+        out.setdefault("images", [])
         return out
     except Exception as exc:
         logger.exception("normalizer 失败 tool=%s: %s", tool_name, exc)

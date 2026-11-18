@@ -1,0 +1,4 @@
+mime=image/png
+url=https://example.com/selfcheck_avatar.png
+sha256=08d2521273459ce20781173ac9cbf8f162880a70420b236ab5641a795bb02b54
+file_size=67

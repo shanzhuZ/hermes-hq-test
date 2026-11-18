@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 将 xw_task_phase 聚合成进度树（支持 parent_code 子节点）。
+ * 进度树 JSON（字段/状态文案对齐 hermes-xa {@code GET /api/tasks/{id}/tree}）。
  */
 @Service
 public class TaskTreeQueryService {
@@ -28,6 +28,8 @@ public class TaskTreeQueryService {
             return err;
         }
 
+        String skill = stringVal(task.get("skill_name"));
+        String taskType = ApiStatusCompat.toTaskType(skill);
         List<Map<String, Object>> phases = xwTaskMapper.selectPhasesByTaskId(taskId);
         List<Map<String, Object>> nodes = buildHierarchy(taskId, phases);
 
@@ -43,8 +45,9 @@ public class TaskTreeQueryService {
         root.put("id", "user_query");
         root.put("type", "query");
         root.put("title", rootTitle);
-        root.put("status", "done");
-        root.put("statusLabel", statusLabel("done"));
+        root.put("status", "completed");
+        root.put("statusLabel", "结论明确");
+        root.put("detailRef", "/api/tasks/" + taskId + "/nodes/user_query");
 
         Map<String, Object> summary = null;
         String answer = stringVal(task.get("answer_markdown"));
@@ -53,32 +56,45 @@ public class TaskTreeQueryService {
             summary = new LinkedHashMap<String, Object>();
             summary.put("id", "summary");
             summary.put("type", "summary");
-            summary.put("title", "成报");
-            summary.put("status", "done");
-            summary.put("statusLabel", statusLabel("done"));
+            summary.put("title", ApiStatusCompat.summaryTitle(taskType));
+            summary.put("status", "completed");
+            summary.put("statusLabel", "结论明确");
             if (answer.length() > 300) {
                 summary.put("preview", answer.substring(0, 300) + "…");
             } else {
                 summary.put("preview", answer);
             }
+            // xa：detailRef 指向 nodes/summary（内部再读成报）
+            summary.put("detailRef", "/api/tasks/" + taskId + "/nodes/summary");
         }
 
-        String taskStatus = stringVal(task.get("status"));
-        boolean pollDone = "done".equals(taskStatus) || "failed".equals(taskStatus)
-                || "cancelled".equals(taskStatus) || hasAnswer;
+        // xa：01/02/03 见 summary 即可停轮询
+        boolean pollDone = hasAnswer;
+
+        String dbStatus = stringVal(task.get("status"));
+        String apiStatus = ApiStatusCompat.toApiStatus(dbStatus);
+        // 任务级：done→completed；cancelled/failed 保持
+        if ("cancelled".equals(dbStatus) || "failed".equals(dbStatus)) {
+            apiStatus = dbStatus;
+        } else if ("done".equals(dbStatus)) {
+            apiStatus = "completed";
+        }
 
         Map<String, Object> tree = new LinkedHashMap<String, Object>();
         tree.put("taskId", taskId);
+        tree.put("taskType", taskType);
         tree.put("sessionId", task.get("session_id"));
-        tree.put("hermesSessionId", task.get("hermes_session_id"));
-        tree.put("skillName", task.get("skill_name"));
-        tree.put("status", taskStatus);
-        tree.put("statusLabel", statusLabel(taskStatus));
-        tree.put("currentPhase", task.get("current_phase"));
+        tree.put("status", apiStatus);
+        tree.put("currentPhase", mapCurrentPhase(task.get("current_phase")));
+        tree.put("crossPlatform", inferCrossPlatform(skill, phases));
         tree.put("root", root);
         tree.put("nodes", nodes);
         tree.put("summary", summary);
         tree.put("pollDone", Boolean.valueOf(pollDone));
+        // 兼容本仓调试字段（xa 无）
+        tree.put("skillName", skill);
+        tree.put("hermesSessionId", task.get("hermes_session_id"));
+        tree.put("statusLabel", ApiStatusCompat.statusLabel(apiStatus));
         return tree;
     }
 
@@ -92,23 +108,32 @@ public class TaskTreeQueryService {
                 if (code.isEmpty()) {
                     continue;
                 }
+                // 内部规划壳不进树（xa 无 planning 节点）
+                if ("planning".equals(code)) {
+                    continue;
+                }
+                String st = ApiStatusCompat.toApiStatus(stringVal(row.get("status")));
+                String parent = nullToEmpty(row.get("parent_code"));
                 Map<String, Object> node = new LinkedHashMap<String, Object>();
                 node.put("id", code);
                 node.put("type", "step");
-                node.put("phaseCode", code);
+                node.put("stepKey", code);
+                node.put("stepNode", null);
+                node.put("parentStepKey", parent.isEmpty() ? null : parent);
                 node.put("title", stringVal(row.get("phase_name")).isEmpty()
                         ? code : stringVal(row.get("phase_name")));
-                node.put("parentCode", nullToEmpty(row.get("parent_code")));
-                node.put("seq", row.get("seq"));
-                String st = stringVal(row.get("status"));
+                node.put("sourceTag", null);
                 node.put("status", st);
-                node.put("statusLabel", statusLabel(st));
+                node.put("statusLabel", ApiStatusCompat.statusLabel(st));
                 node.put("message", stringVal(row.get("message")));
+                node.put("progressPct", null);
+                node.put("startedAt", stringAt(row.get("started_at")));
+                node.put("finishedAt", stringAt(row.get("finished_at")));
+                node.put("detailRef", "/api/tasks/" + taskId + "/nodes/" + code);
+                node.put("thoughtPreview", null);
                 node.put("children", new ArrayList<Map<String, Object>>());
-                node.put("detailRef", "/api/tasks/" + taskId + "/phases/" + code);
                 byCode.put(code, node);
 
-                String parent = nullToEmpty(row.get("parent_code"));
                 if (!children.containsKey(parent)) {
                     children.put(parent, new ArrayList<Map<String, Object>>());
                 }
@@ -127,9 +152,9 @@ public class TaskTreeQueryService {
         List<Map<String, Object>> roots = children.get("");
         if (roots == null) {
             roots = new ArrayList<Map<String, Object>>();
-            // parent_code 指向不存在父节点时，作为顶层兜底
             for (Map<String, Object> node : byCode.values()) {
-                String parent = stringVal(node.get("parentCode"));
+                Object parentObj = node.get("parentStepKey");
+                String parent = parentObj == null ? "" : stringVal(parentObj);
                 if (parent.isEmpty() || !byCode.containsKey(parent)) {
                     roots.add(node);
                 }
@@ -138,26 +163,38 @@ public class TaskTreeQueryService {
         return roots;
     }
 
+    /** 历史列表等仍可用。 */
     public static String statusLabel(String status) {
-        if ("pending".equals(status)) {
-            return "待执行";
+        return ApiStatusCompat.statusLabel(status);
+    }
+
+    private static Boolean inferCrossPlatform(String skill, List<Map<String, Object>> phases) {
+        if (phases != null) {
+            for (Map<String, Object> p : phases) {
+                String code = stringVal(p.get("phase_code")).toLowerCase();
+                if ("maigret".equals(code) || code.contains("cross")) {
+                    return Boolean.TRUE;
+                }
+            }
         }
-        if ("running".equals(status)) {
-            return "进行中";
+        // 01/02 默认跨平台语义；03 多种子也不依赖 maigret
+        if (TaskCreateService.SKILL_COLLECT.equals(skill)
+                || TaskCreateService.SKILL_EXPAND.equals(skill)) {
+            return Boolean.TRUE;
         }
-        if ("done".equals(status) || "completed".equals(status)) {
-            return "已完成";
+        return Boolean.FALSE;
+    }
+
+    private static Object mapCurrentPhase(Object raw) {
+        String s = stringVal(raw);
+        if ("done".equals(s)) {
+            return "completed";
         }
-        if ("skipped".equals(status)) {
-            return "已跳过";
-        }
-        if ("failed".equals(status)) {
-            return "失败";
-        }
-        if ("cancelled".equals(status)) {
-            return "已取消";
-        }
-        return status == null ? "" : status;
+        return raw;
+    }
+
+    private static String stringAt(Object o) {
+        return o == null ? "" : String.valueOf(o);
     }
 
     private static String stringVal(Object o) {

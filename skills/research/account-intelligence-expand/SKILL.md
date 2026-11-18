@@ -1,14 +1,14 @@
 ---
 name: account-intelligence-expand
 description: "02账号扩建。种子账号→Maigret跨平台→按平台主页+发文同批采集→文本/头像核查→仅HIGH入第四节→一次输出四节。禁画像、禁web_search、禁terminal。Triggers: 账号扩建, 02扩建, account-intelligence-expand, account-expansion。"
-version: 1.0.0
+version: 1.0.1
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [account-intelligence, expand, 账号扩建, 02, maigret]
-    related_skills: [account-intelligence-collect, person-public-profile]
+    related_skills: [account-intelligence-collect, account-intelligence-verification, person-public-profile]
 ---
 
 # 02 · 账号扩建（account-intelligence-expand）
@@ -79,11 +79,21 @@ MCP 暂不可用：备注后 Apify，**禁止 terminal**。
 | `seed` | 只采种子**主页**；禁止写四节 |
 | `maigret` | 跨平台发现候选；结果进「一、账号扩建收集」原料 |
 | `profiles_posts` | 按 maigret 平台清单**逐平台**采主页**与**发文；禁止只采种子发文后跳核查；可用 `add_phase_steps` |
-| `streams` | 文本流（昵称/handle/简介/互链/邮箱/发文）+ 头像图片流 vs 种子；无 OCR/vision 则记 URL 并标「未做图片流比对」，**不得**停住问用户 |
+| `streams` | 文本流 + **头像图片流（必调 MCP）**；见下方「图片流」 |
 | `account_verify` | 打 HIGH/MEDIUM/LOW；**仅 HIGH + 种子**进第四节；建议 `xw_submit_display_records` |
 | `report` | `phase_done(report)` 后输出四节；首行必须是 `## 一、账号扩建收集` |
 
-本仓库暂缓：HBase `image_pipeline`、视频子节点（与 01 一致，有则用、无则登记 URL 继续）。
+### 图片流（`streams` 硬要求）
+
+对**种子 + 各候选**凡有 `avatar_url` 的账号，**必须**调用（有则用，工具失败才可降级）：
+
+1. `mcp__ocr__perform_ocr`（或 schema 等价 OCR 工具；`input_data`/`image` 用头像 URL）  
+2. `mcp__image_analysis__analyze_image`（`image_path_or_url`=头像 URL；prompt 侧重与种子头像是否同一人）
+
+结果由 xw-ingest 自动写入 `collect_display_records`（`image_analysis`）与 `collect_images`（原图 HBase/本地 + OCR/Vision 字段）。  
+**禁止**只写「未做图片流比对」却未尝试调用上述工具。仅当 `tool_search` 确认 OCR/vision 均不可用，或调用返回明确错误时，才可记 URL +「工具不可用/失败」并继续。
+
+本仓库暂缓：视频子节点。
 
 ## 硬规则
 
@@ -101,5 +111,6 @@ MCP 暂不可用：备注后 Apify，**禁止 terminal**。
 - [ ] 已 `xw_submit_plan`；各步已 `xw_phase_done`  
 - [ ] 全程未用 terminal / web_search / browser  
 - [ ] `profiles_posts` 按平台主页+发文同批，未提前只采种子发文  
+- [ ] 有 avatar_url 的账号已调 OCR + image_analysis（失败才可降级备注）  
 - [ ] 先 `phase_done(report)` 再输出四节；成报轮尽量无工具  
 - [ ] 正文以 `## 一、账号扩建收集` 开头，四节齐全；第四节仅 HIGH+种子  

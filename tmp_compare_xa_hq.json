@@ -1,0 +1,322 @@
+{
+  "xa_taskId": "abf61b50-6ab9-4320-8716-a67986eab22f",
+  "hq_taskId": "task_866801c4c0254442966a764c2bfecee8",
+  "xa_step": "step1_seed",
+  "hq_step": "posts",
+  "xa_tree_top": {
+    "taskId": "abf61b50-6ab9-4320-8716-a67986eab22f",
+    "taskType": "account_collect",
+    "status": "running",
+    "currentPhase": "account_finalize",
+    "crossPlatform": true,
+    "pollDone": true
+  },
+  "hq_tree_top": {
+    "taskId": "task_866801c4c0254442966a764c2bfecee8",
+    "taskType": "account_collect",
+    "status": "completed",
+    "currentPhase": "completed",
+    "crossPlatform": true,
+    "pollDone": true,
+    "skillName": "account-intelligence-collect"
+  },
+  "xa_nodes": [
+    {
+      "id": "step1_seed",
+      "title": "Twitter MCP Agent 采集",
+      "status": "running",
+      "statusLabel": "进行中",
+      "message": "等待种子账号资料采集…",
+      "sourceTag": [
+        "开源"
+      ],
+      "children": 0
+    },
+    {
+      "id": "step2_cross_platform",
+      "title": "Maigret Agent 跨平台收集",
+      "status": "pending",
+      "statusLabel": "待执行",
+      "message": "",
+      "sourceTag": [
+        "开源"
+      ],
+      "children": 0
+    },
+    {
+      "id": "step3_profiles",
+      "title": "MCP/Apify Agent 候选主页采集",
+      "status": "pending",
+      "statusLabel": "待执行",
+      "message": "",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "step3_streams",
+      "title": "信息核验流 Agent 拆分",
+      "status": "pending",
+      "statusLabel": "待执行",
+      "message": "",
+      "sourceTag": null,
+      "children": 2
+    },
+    {
+      "id": "step5_validated",
+      "title": "可信账号核验 Agent",
+      "status": "pending",
+      "statusLabel": "待执行",
+      "message": "",
+      "sourceTag": [
+        "自研"
+      ],
+      "children": 0
+    },
+    {
+      "id": "step6_posts",
+      "title": "跨平台发文采集 Agent",
+      "status": "pending",
+      "statusLabel": "待执行",
+      "message": "未采集到发文，步骤六未完成",
+      "sourceTag": null,
+      "children": 0
+    }
+  ],
+  "hq_nodes": [
+    {
+      "id": "seed",
+      "title": "种子主页采集",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "种子 Twitter @elonmusk 主页已采集：id 44196397, 昵称 Elon Musk, 粉丝 240,663,944, 关注 1,427, ",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "maigret",
+      "title": "跨平台发现",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "maigret 跨平台扫描两次均失败：collect_accounts 180s 超时（仅发现 memory.lol/GitHubGist 回显种子），sear",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "profiles",
+      "title": "候选主页采集",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "maigret 无候选，无可采候选主页；种子 bio 仅含 t.co 短链、无法在禁用 web 工具条件下展开，故本阶段无新增主页",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "account_confirm",
+      "title": "账号认定",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "认定：仅种子 @elonmusk 为可信账号（ID 44196397）；maigret 无候选，无排除对象。图片流：OCR 无文字 + 视觉核查头像为发射塔照片",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "posts",
+      "title": "可信账号发文",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "twitter MCP 拉取 @elonmusk 最近 20 条推文（2026-11-17 01:50 至 06:26 UTC），含 Starship/Grok",
+      "sourceTag": null,
+      "children": 0
+    },
+    {
+      "id": "report",
+      "title": "三节采集报告",
+      "status": "completed",
+      "statusLabel": "结论明确",
+      "message": "三节采集报告已生成（个人信息/账号核验依据/发文信息）",
+      "sourceTag": null,
+      "children": 0
+    }
+  ],
+  "xa_node": {
+    "nodeId": "step1_seed",
+    "type": "step",
+    "stepKey": "step1_seed",
+    "title": "Twitter MCP Agent 采集",
+    "sourceTag": [
+      "开源"
+    ],
+    "status": "running",
+    "statusLabel": "进行中",
+    "message": "等待种子账号资料采集…",
+    "payload": null,
+    "startedAt": "2026-11-12T13:48:41.706",
+    "finishedAt": ""
+  },
+  "hq_node": {
+    "nodeId": "posts",
+    "type": "step",
+    "stepKey": "posts",
+    "title": "可信账号发文",
+    "sourceTag": null,
+    "status": "completed",
+    "statusLabel": "结论明确",
+    "message": "twitter MCP 拉取 @elonmusk 最近 20 条推文（2026-11-17 01:50 至 06:26 UTC），含 Starship/Grok/Starlink/Giga Berlin 等主题与多条转推",
+    "payload": null,
+    "startedAt": "2026-11-17T14:51:21",
+    "finishedAt": "2026-11-17T14:52:25"
+  },
+  "xa_step_data_meta": {
+    "stepKey": "step1_seed",
+    "title": "Twitter MCP Agent 采集",
+    "status": "running",
+    "statusLabel": "进行中",
+    "dataType": "collect_profiles",
+    "recordCount": 0,
+    "message": "等待种子账号资料采集…"
+  },
+  "hq_step_data_meta": {
+    "stepKey": "posts",
+    "title": "可信账号发文",
+    "status": "completed",
+    "statusLabel": "结论明确",
+    "dataType": "collect_posts",
+    "recordCount": 20,
+    "message": "twitter MCP 拉取 @elonmusk 最近 20 条推文（2026-11-17 01:50 至 06:26 UTC），含 Starship/Grok/Starlink/Giga Berlin 等主题与多条转推"
+  },
+  "xa_records_sample": [],
+  "hq_records_sample": [
+    {
+      "id": 323,
+      "recordTitle": "X/Twitter · 2122577169863885235",
+      "platform": "twitter",
+      "accountId": "elonmusk",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "X/Twitter"
+        },
+        {
+          "label": "账号ID",
+          "value": "elonmusk"
+        },
+        {
+          "label": "类型",
+          "value": "post"
+        },
+        {
+          "label": "正文",
+          "value": "Relentless reinforcement learning must feel like Edge of Tomorrow to superintelligence"
+        },
+        {
+          "label": "链接",
+          "value": "https://twitter.com/i/status/2122577169863885235"
+        },
+        {
+          "label": "发布时间",
+          "value": "2026-11-17 06:26:47"
+        },
+        {
+          "label": "点赞",
+          "value": "2,586"
+        },
+        {
+          "label": "转发",
+          "value": "249"
+        },
+        {
+          "label": "内容ID",
+          "value": "2122577169863885235"
+        }
+      ]
+    },
+    {
+      "id": 324,
+      "recordTitle": "X/Twitter · 2122576221846253837",
+      "platform": "twitter",
+      "accountId": "elonmusk",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "X/Twitter"
+        },
+        {
+          "label": "账号ID",
+          "value": "elonmusk"
+        },
+        {
+          "label": "类型",
+          "value": "post"
+        },
+        {
+          "label": "正文",
+          "value": "Starship 42 https://t.co/qcnoZ74uXS"
+        },
+        {
+          "label": "链接",
+          "value": "https://twitter.com/i/status/2122576221846253837"
+        },
+        {
+          "label": "发布时间",
+          "value": "2026-11-17 06:23:01"
+        },
+        {
+          "label": "点赞",
+          "value": "2,308"
+        },
+        {
+          "label": "转发",
+          "value": "332"
+        },
+        {
+          "label": "内容ID",
+          "value": "2122576221846253837"
+        }
+      ]
+    },
+    {
+      "id": 325,
+      "recordTitle": "X/Twitter · 2122573303994896678",
+      "platform": "twitter",
+      "accountId": "elonmusk",
+      "fields": [
+        {
+          "label": "平台",
+          "value": "X/Twitter"
+        },
+        {
+          "label": "账号ID",
+          "value": "elonmusk"
+        },
+        {
+          "label": "类型",
+          "value": "post"
+        },
+        {
+          "label": "正文",
+          "value": "RT @Cyber_Trailer: FSD knowledge is slowly matriculating down to the dumbest members of society. https://t.co/ey70TbX4nv"
+        },
+        {
+          "label": "链接",
+          "value": "https://twitter.com/i/status/2122573303994896678"
+        },
+        {
+          "label": "发布时间",
+          "value": "2026-11-17 06:11:25"
+        },
+        {
+          "label": "点赞",
+          "value": "0"
+        },
+        {
+          "label": "转发",
+          "value": "123"
+        },
+        {
+          "label": "内容ID",
+          "value": "2122573303994896678"
+        }
+      ]
+    }
+  ]
+}

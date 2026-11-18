@@ -1,8 +1,12 @@
 package com.hermeshq.task.controller;
 
 import com.hermeshq.task.mapper.XwTaskMapper;
+import com.hermeshq.task.service.ApiStatusCompat;
 import com.hermeshq.task.service.TaskCreateService;
 import com.hermeshq.task.service.TaskEndService;
+import com.hermeshq.task.service.TaskFinalAnswerQueryService;
+import com.hermeshq.task.service.TaskNodeDetailQueryService;
+import com.hermeshq.task.service.TaskStepDataQueryService;
 import com.hermeshq.task.service.TaskTreeQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -35,12 +39,22 @@ public class TaskApiController {
     private TaskTreeQueryService taskTreeQueryService;
 
     @Autowired
+    private TaskFinalAnswerQueryService taskFinalAnswerQueryService;
+
+    @Autowired
+    private TaskNodeDetailQueryService taskNodeDetailQueryService;
+
+    @Autowired
+    private TaskStepDataQueryService taskStepDataQueryService;
+
+    @Autowired
     private XwTaskMapper xwTaskMapper;
 
     /**
      * 新建任务（前端主入口）。
      * <p>
-     * body: message（必填）, skillName/taskType（可选 collect|person）, hermesSessionId（可选）, taskId（可选）
+     * body: message（必填）, skillName/taskType（可选）, hermesSessionId（可选）, taskId（可选）,
+     * payload / payloadJson / extra（可选，原样写入 user_input.payload_json，供前端渲染提问）
      */
     @PostMapping("/tasks/start")
     public ResponseEntity<Map<String, Object>> startTask(@RequestBody Map<String, Object> req) {
@@ -48,6 +62,7 @@ public class TaskApiController {
         String skill = firstNonBlank(req, "skillName", "skill_name", "taskType", "task_type");
         String hermesSessionId = firstNonBlank(req, "hermesSessionId", "hermes_session_id", "sessionId", "session_id");
         String taskId = firstNonBlank(req, "taskId", "task_id");
+        String payloadJson = TaskCreateService.toPayloadJson(req);
         if (message.isEmpty()) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
             err.put("error", "message_required");
@@ -58,7 +73,8 @@ public class TaskApiController {
                     hermesSessionId.isEmpty() ? null : hermesSessionId,
                     taskId.isEmpty() ? null : taskId,
                     message,
-                    skill.isEmpty() ? null : skill);
+                    skill.isEmpty() ? null : skill,
+                    payloadJson);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(body);
         } catch (IllegalStateException e) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
@@ -99,12 +115,20 @@ public class TaskApiController {
         body.put("sessionId", task.get("session_id"));
         body.put("hermesSessionId", task.get("hermes_session_id"));
         body.put("skillName", task.get("skill_name"));
-        body.put("status", task.get("status"));
-        body.put("statusLabel", TaskTreeQueryService.statusLabel(String.valueOf(task.get("status"))));
+        String dbStatus = task.get("status") == null ? "" : String.valueOf(task.get("status"));
+        String apiStatus = ApiStatusCompat.toApiStatus(dbStatus);
+        if ("cancelled".equals(dbStatus) || "failed".equals(dbStatus)) {
+            apiStatus = dbStatus;
+        }
+        body.put("taskType", ApiStatusCompat.toTaskType(
+                task.get("skill_name") == null ? "" : String.valueOf(task.get("skill_name"))));
+        body.put("status", apiStatus);
+        body.put("statusLabel", ApiStatusCompat.statusLabel(apiStatus));
         body.put("currentPhase", task.get("current_phase"));
         body.put("startedAt", task.get("started_at"));
         body.put("finishedAt", task.get("finished_at"));
         body.put("treeUrl", "/api/tasks/" + taskId + "/tree");
+        body.put("finalAnswerUrl", "/api/tasks/" + taskId + "/final-answer");
         return ResponseEntity.ok(body);
     }
 
@@ -116,6 +140,59 @@ public class TaskApiController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
         }
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * 模型最终成报全文（对齐 xa）。
+     * <p>
+     * 有终稿时 {@code type=summary}、{@code ready=true}；未入库 {@code type=pending}；已停止 {@code type=cancelled}。
+     */
+    @GetMapping("/tasks/{taskId}/final-answer")
+    public ResponseEntity<Map<String, Object>> getFinalAnswer(@PathVariable String taskId) {
+        Map<String, Object> answer = taskFinalAnswerQueryService.getFinalAnswer(taskId);
+        if (answer.containsKey("error") && "task_not_found".equals(answer.get("error"))) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(answer);
+        }
+        return ResponseEntity.ok(answer);
+    }
+
+    /**
+     * 单个节点元数据（对齐 xa）。
+     * <p>
+     * {@code nodeId}=user_query / summary / tool_{id} / phase_code。
+     * 展示卡片请调 {@code GET /api/tasks/{taskId}/steps/{stepKey}/data}。
+     */
+    @GetMapping("/tasks/{taskId}/nodes/{nodeId}")
+    public ResponseEntity<Map<String, Object>> getNodeDetail(
+            @PathVariable String taskId,
+            @PathVariable String nodeId) {
+        Map<String, Object> detail = taskNodeDetailQueryService.getNodeDetail(taskId, nodeId);
+        if (detail.containsKey("error")) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(detail);
+        }
+        return ResponseEntity.ok(detail);
+    }
+
+    /** 兼容旧 detailRef：/phases/{phaseCode} → 同 nodes。 */
+    @GetMapping("/tasks/{taskId}/phases/{phaseCode}")
+    public ResponseEntity<Map<String, Object>> getPhaseDetail(
+            @PathVariable String taskId,
+            @PathVariable String phaseCode) {
+        return getNodeDetail(taskId, phaseCode);
+    }
+
+    /**
+     * 某步骤展示数据（collect_display_records，统一 label-value）。
+     */
+    @GetMapping("/tasks/{taskId}/steps/{stepKey}/data")
+    public ResponseEntity<Map<String, Object>> getStepData(
+            @PathVariable String taskId,
+            @PathVariable String stepKey) {
+        Map<String, Object> data = taskStepDataQueryService.getStepData(taskId, stepKey);
+        if (data.containsKey("error")) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(data);
+        }
+        return ResponseEntity.ok(data);
     }
 
     /** 停止任务。 */
