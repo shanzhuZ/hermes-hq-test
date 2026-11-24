@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hermeshq.batch.mapper.ReportBatchExcelMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO report_batch_excel
+            (batch_id, file_name, status, total_count, success_count, failed_count, uploaded_at)
+        VALUES
+            (#{batchId}, #{fileName}, #{status}, #{totalCount}, #{successCount}, #{failedCount}, NOW(3))
+    </insert>
+
+    <update id="updateBatchCounts">
+        UPDATE report_batch_excel
+        SET success_count = #{successCount},
+            failed_count = #{failedCount},
+            status = #{status},
+            updated_at = NOW(3)
+        WHERE batch_id = #{batchId}
+    </update>
+
+    <update id="updateBatchFinished">
+        UPDATE report_batch_excel
+        SET status = #{status},
+            finished_at = COALESCE(finished_at, NOW(3)),
+            updated_at = NOW(3)
+        WHERE batch_id = #{batchId}
+          AND (finished_at IS NULL OR status IN ('pending', 'running'))
+    </update>
+
+    <select id="selectBatchIdByTaskId" resultType="java.lang.String">
+        SELECT batch_id
+        FROM report_batch_excel_persons
+        WHERE task_id = #{taskId}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPersonNameByTaskId" resultType="java.lang.String">
+        SELECT person_name
+        FROM report_batch_excel_persons
+        WHERE task_id = #{taskId}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertPerson">
+        INSERT INTO report_batch_excel_persons
+            (batch_id, file_name, row_id, task_id, session_id, person_name, person_json, submit_ok, submit_error)
+        VALUES
+            (#{batchId}, #{fileName}, #{rowId}, #{taskId}, #{sessionId}, #{personName},
+             <choose>
+                 <when test="personJson != null and personJson != ''">
+                     CAST(#{personJson} AS JSON)
+                 </when>
+                 <otherwise>
+                     NULL
+                 </otherwise>
+             </choose>,
+             #{submitOk}, #{submitError})
+    </insert>
+
+    <select id="selectBatchById" resultType="java.util.HashMap">
+        SELECT batch_id, file_name, status, total_count, success_count, failed_count,
+               uploaded_at, finished_at, created_at, updated_at
+        FROM report_batch_excel
+        WHERE batch_id = #{batchId}
+        LIMIT 1
+    </select>
+
+    <select id="selectPersonsByBatchId" resultType="java.util.HashMap">
+        SELECT id, batch_id, file_name, row_id, task_id, session_id, person_name,
+               person_json, submit_ok, submit_error, created_at
+        FROM report_batch_excel_persons
+        WHERE batch_id = #{batchId}
+        ORDER BY id ASC
+    </select>
+
+</mapper>

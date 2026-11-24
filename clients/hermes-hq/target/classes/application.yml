@@ -11,6 +11,10 @@ mybatis:
 spring:
   application:
     name: hermes-hq
+  servlet:
+    multipart:
+      max-file-size: 64MB
+      max-request-size: 64MB
   datasource:
     url: jdbc:mysql://192.168.3.124:3306/hermes-hq-test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: root

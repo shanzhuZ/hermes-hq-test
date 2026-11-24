@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hermeshq.qa.mapper.XwQaTurnMapper">
+
+    <insert id="insertTurn">
+        INSERT INTO xw_qa_turn (session_id, task_id, question, asked_at, status)
+        VALUES (#{sessionId}, #{taskId}, #{question}, NOW(), #{status})
+    </insert>
+
+    <update id="markRunning">
+        UPDATE xw_qa_turn
+        SET status = 'running'
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <update id="markDone">
+        UPDATE xw_qa_turn
+        SET status = 'done',
+            answer = #{answer},
+            finished_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <update id="markFailed">
+        UPDATE xw_qa_turn
+        SET status = 'failed',
+            answer = #{answer},
+            finished_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <update id="markCancelled">
+        UPDATE xw_qa_turn
+        SET status = 'cancelled',
+            answer = #{answer},
+            finished_at = NOW()
+        WHERE task_id = #{taskId}
+          AND status IN ('pending', 'running')
+    </update>
+
+    <select id="selectByTaskId" resultType="java.util.HashMap">
+        SELECT id, session_id, task_id, question, asked_at, answer, finished_at, status
+        FROM xw_qa_turn
+        WHERE task_id = #{taskId}
+        LIMIT 1
+    </select>
+
+    <select id="selectBySessionId" resultType="java.util.HashMap">
+        SELECT id, session_id, task_id, question, asked_at, answer, finished_at, status
+        FROM xw_qa_turn
+        WHERE session_id = #{sessionId}
+        ORDER BY asked_at ASC, id ASC
+    </select>
+
+    <select id="selectActiveBySessionId" resultType="java.util.HashMap">
+        SELECT id, session_id, task_id, question, asked_at, answer, finished_at, status
+        FROM xw_qa_turn
+        WHERE session_id = #{sessionId}
+          AND status IN ('pending', 'running')
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+</mapper>

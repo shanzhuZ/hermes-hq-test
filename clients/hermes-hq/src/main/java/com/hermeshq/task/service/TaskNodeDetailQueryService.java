@@ -51,11 +51,11 @@ public class TaskNodeDetailQueryService {
                 }
                 out.put("content", content);
                 out.put("payload", parseJson(userInput.get("payload_json")));
-                out.put("createdAt", stringAt(userInput.get("created_at")));
+                out.put("createdAt", ApiTimeCompat.formatOrEmpty(userInput.get("created_at")));
             } else {
                 out.put("content", stringVal(task.get("user_message")));
                 out.put("payload", null);
-                out.put("createdAt", stringAt(task.get("created_at")));
+                out.put("createdAt", ApiTimeCompat.formatOrEmpty(task.get("created_at")));
             }
             return out;
         }
@@ -65,7 +65,7 @@ public class TaskNodeDetailQueryService {
             out.put("nodeId", nid);
             out.put("type", "summary");
             out.put("content", answer.get("content"));
-            out.put("createdAt", stringAt(answer.get("createdAt")));
+            out.put("createdAt", ApiTimeCompat.formatOrEmpty(answer.get("createdAt")));
             out.put("reportTags", answer.get("reportTags"));
             return out;
         }
@@ -91,7 +91,7 @@ public class TaskNodeDetailQueryService {
             out.put("toolName", row.get("tool_name"));
             out.put("status", row.get("status"));
             out.put("durationMs", row.get("duration_ms"));
-            out.put("executedAt", stringAt(row.get("created_at")));
+            out.put("executedAt", ApiTimeCompat.formatOrEmpty(row.get("created_at")));
             out.put("toolArgs", parseJson(row.get("tool_args")));
             out.put("toolOutput", parseJson(row.get("tool_output")));
             return out;
@@ -113,8 +113,8 @@ public class TaskNodeDetailQueryService {
         out.put("statusLabel", ApiStatusCompat.statusLabel(st));
         out.put("message", row.get("message"));
         out.put("payload", null);
-        out.put("startedAt", stringAt(row.get("started_at")));
-        out.put("finishedAt", stringAt(row.get("finished_at")));
+        out.put("startedAt", ApiTimeCompat.formatOrEmpty(row.get("started_at")));
+        out.put("finishedAt", ApiTimeCompat.formatOrEmpty(row.get("finished_at")));
         return out;
     }
 
@@ -156,7 +156,4 @@ public class TaskNodeDetailQueryService {
         return o == null ? "" : String.valueOf(o).trim();
     }
 
-    private static String stringAt(Object o) {
-        return o == null ? "" : String.valueOf(o);
-    }
 }

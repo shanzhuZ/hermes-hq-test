@@ -128,7 +128,7 @@ public class TaskFinalAnswerQueryService {
         out.put("type", type);
         out.put("msgType", msgType);
         out.put("content", content);
-        out.put("createdAt", createdAt);
+        out.put("createdAt", ApiTimeCompat.format(createdAt));
         return out;
     }
 

@@ -4,6 +4,7 @@ import com.hermeshq.task.service.HistoryQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 任务历史：列表 + 详情。
+ * 任务历史：列表 + 详情 + 删除（契约对齐 hermes-xa）。
  */
 @RestController
 @RequestMapping("/api/history")
@@ -27,17 +28,24 @@ public class HistoryApiController {
     /**
      * 历史任务分页。
      * <p>
-     * query: page, pageSize, skillName（collect|person|完整 skill）, status（pending|running|done|failed|cancelled）
+     * query: page, pageSize, taskType/skillName（collect|expand|verify|report|…）,
+     * status（pending|running|completed|cancelled|failed；completed 对应库内 done）
      */
     @GetMapping("/tasks")
-    public ResponseEntity<Map<String, Object>> listTasks(
+    public ResponseEntity<?> listTasks(
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize,
             @RequestParam(value = "skillName", required = false) String skillName,
             @RequestParam(value = "taskType", required = false) String taskType,
             @RequestParam(value = "status", required = false) String status) {
-        String skill = skillName != null && !skillName.trim().isEmpty() ? skillName : taskType;
-        return ResponseEntity.ok(historyQueryService.listTasks(page, pageSize, skill, status));
+        try {
+            String skill = skillName != null && !skillName.trim().isEmpty() ? skillName : taskType;
+            return ResponseEntity.ok(historyQueryService.listTasks(page, pageSize, skill, status));
+        } catch (ResponseStatusException e) {
+            return error(e);
+        } catch (Exception e) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "list_history_tasks_failed", e.getMessage());
+        }
     }
 
     @GetMapping("/tasks/{taskId}")
@@ -45,9 +53,37 @@ public class HistoryApiController {
         try {
             return ResponseEntity.ok(historyQueryService.getTaskDetail(taskId));
         } catch (ResponseStatusException e) {
-            Map<String, Object> err = new LinkedHashMap<String, Object>();
-            err.put("error", e.getReason());
-            return ResponseEntity.status(e.getStatus()).body(err);
+            return error(e);
+        } catch (Exception e) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "get_history_task_failed", e.getMessage());
         }
+    }
+
+    /**
+     * 删除历史任务及其 MySQL 关联数据（对齐 xa）。
+     * pending 不可删 → 409；不存在 → 404。
+     */
+    @DeleteMapping("/tasks/{taskId}")
+    public ResponseEntity<?> deleteHistoryTask(@PathVariable String taskId) {
+        try {
+            return ResponseEntity.ok(historyQueryService.deleteHistoryTask(taskId));
+        } catch (ResponseStatusException e) {
+            return error(e);
+        } catch (Exception e) {
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "delete_history_task_failed", e.getMessage());
+        }
+    }
+
+    private ResponseEntity<Map<String, Object>> error(ResponseStatusException e) {
+        HttpStatus status = e.getStatus();
+        String reason = e.getReason() == null ? status.getReasonPhrase() : e.getReason();
+        return error(status, reason, reason);
+    }
+
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String error, String detail) {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("error", error);
+        body.put("detail", detail);
+        return ResponseEntity.status(status).body(body);
     }
 }

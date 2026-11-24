@@ -119,7 +119,60 @@ CREATE TABLE IF NOT EXISTS xw_person_tag (
   KEY idx_task (task_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人物成报结构化标签';
 
+CREATE TABLE IF NOT EXISTS xw_qa_turn (
+  id              BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  session_id      VARCHAR(64)  NOT NULL COMMENT '业务会话ID，同会话多轮共用',
+  task_id         VARCHAR(64)  NOT NULL COMMENT '本轮提问唯一ID（同会话每次提问新生成）',
+  question        MEDIUMTEXT   NOT NULL COMMENT '用户提问',
+  asked_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提问时间',
+  answer          MEDIUMTEXT   NULL     COMMENT '模型完整回答；未结束可为空',
+  finished_at     DATETIME     NULL     COMMENT '回答结束时间',
+  status          VARCHAR(32)  NOT NULL DEFAULT 'pending'
+                  COMMENT 'pending,running,done,failed,cancelled',
+  UNIQUE KEY uk_task (task_id),
+  KEY idx_session_asked (session_id, asked_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='问答多轮：一轮一 task_id';
+
+CREATE TABLE IF NOT EXISTS report_batch_excel (
+  batch_id       VARCHAR(160)  NOT NULL COMMENT '唯一ID：excel名_时间戳',
+  file_name      VARCHAR(512)  NOT NULL COMMENT 'Excel 文件名',
+  status         VARCHAR(32)   NOT NULL DEFAULT 'running'
+      COMMENT '任务状态：pending/running/completed/failed/partial',
+  total_count    INT           NOT NULL DEFAULT 0 COMMENT '计划下发人数',
+  success_count  INT           NOT NULL DEFAULT 0 COMMENT '下发成功人数',
+  failed_count   INT           NOT NULL DEFAULT 0 COMMENT '下发失败人数',
+  uploaded_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '上传/下发时间',
+  finished_at    DATETIME(3)   NULL COMMENT '完事时间（整批收口后填写）',
+  created_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                                 ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (batch_id),
+  KEY idx_uploaded (uploaded_at),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Excel批量公开资料核查-批次';
+
+CREATE TABLE IF NOT EXISTS report_batch_excel_persons (
+  id             BIGINT        NOT NULL AUTO_INCREMENT,
+  batch_id       VARCHAR(160)  NOT NULL COMMENT '所属批次唯一ID',
+  file_name      VARCHAR(512)  NOT NULL COMMENT 'Excel 文件名',
+  row_id         VARCHAR(64)   NULL COMMENT '前端行号',
+  task_id        VARCHAR(64)   NULL COMMENT '子任务 taskId（下发失败可空）',
+  session_id     VARCHAR(128)  NULL COMMENT '子任务 sessionId',
+  person_name    VARCHAR(256)  NULL COMMENT '姓名',
+  person_json    JSON          NULL COMMENT '人员完整信息（含 fields 等）',
+  submit_ok      TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否下发成功',
+  submit_error   VARCHAR(500)  NULL COMMENT '下发失败原因',
+  created_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  KEY idx_batch (batch_id),
+  KEY idx_task (task_id),
+  KEY idx_batch_name (batch_id, person_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Excel批量公开资料核查-人员明细';
+
 -- 工具映射业务表见 sql/020_collect_tool_ingest.sql（collect_profiles / collect_posts / cross_platform_candidates）
 -- 打标迁移见 sql/022_xw_person_tag.sql
 -- 前端展示层见 sql/023_collect_display_records.sql（step_key=phase_code）
 -- 图片资产见 sql/025_collect_images.sql（HBase/本地原图 + OCR/Vision）
+-- 问答多轮见 sql/027_xw_qa_turn.sql
+-- Excel 批量写报见 sql/028_xw_batch_excel.sql（report_batch_excel）
+

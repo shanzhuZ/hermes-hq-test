@@ -127,8 +127,8 @@ public class TaskTreeQueryService {
                 node.put("statusLabel", ApiStatusCompat.statusLabel(st));
                 node.put("message", stringVal(row.get("message")));
                 node.put("progressPct", null);
-                node.put("startedAt", stringAt(row.get("started_at")));
-                node.put("finishedAt", stringAt(row.get("finished_at")));
+                node.put("startedAt", ApiTimeCompat.formatOrEmpty(row.get("started_at")));
+                node.put("finishedAt", ApiTimeCompat.formatOrEmpty(row.get("finished_at")));
                 node.put("detailRef", "/api/tasks/" + taskId + "/nodes/" + code);
                 node.put("thoughtPreview", null);
                 node.put("children", new ArrayList<Map<String, Object>>());
@@ -191,10 +191,6 @@ public class TaskTreeQueryService {
             return "completed";
         }
         return raw;
-    }
-
-    private static String stringAt(Object o) {
-        return o == null ? "" : String.valueOf(o);
     }
 
     private static String stringVal(Object o) {

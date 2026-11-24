@@ -482,3 +482,27 @@ mcp_servers:
         - audit_china_sensitivity
         - batch_analyze_images
 
+
+  person-report-query:
+    enabled: true
+    command: D:/environment/python/python.exe
+    args:
+      - D:/hermes-hq-test/mcp/servers/person-report-query-mcp/server.py
+    env:
+      HERMES_DB_HOST: ${HERMES_DB_HOST}
+      HERMES_DB_PORT: ${HERMES_DB_PORT}
+      HERMES_DB_USER: ${HERMES_DB_USER}
+      HERMES_DB_PASSWORD: ${HERMES_DB_PASSWORD}
+      HERMES_DB_NAME: hermes-hq-test
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      FASTMCP_SHOW_SERVER_BANNER: 'false'
+    supports_parallel_tool_calls: true
+    timeout: 60
+    connect_timeout: 30
+    tools:
+      include:
+        - list_tag_dimensions
+        - search_persons_by_tags
+        - get_person_report
+        - search_reports_by_keyword

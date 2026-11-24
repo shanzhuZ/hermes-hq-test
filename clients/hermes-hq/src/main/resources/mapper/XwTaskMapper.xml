@@ -47,6 +47,19 @@
         LIMIT 1
     </select>
 
+    <select id="selectTasksByIds" resultType="java.util.HashMap">
+        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.user_message,
+               t.error_message, t.current_phase,
+               t.started_at, t.finished_at, t.created_at, t.updated_at,
+               s.hermes_session_id
+        FROM xw_chat_task t
+        LEFT JOIN xw_chat_session s ON s.session_id = t.session_id
+        WHERE t.task_id IN
+        <foreach collection="taskIds" item="tid" open="(" separator="," close=")">
+            #{tid}
+        </foreach>
+    </select>
+
     <select id="selectSessionById" resultType="java.util.HashMap">
         SELECT session_id, hermes_session_id, title, created_at, updated_at
         FROM xw_chat_session
@@ -188,5 +201,53 @@
         WHERE task_id = #{taskId}
         ORDER BY dimension_code ASC
     </select>
+
+    <delete id="deletePersonTagsByTaskId">
+        DELETE FROM xw_person_tag WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteTaskHitsByTaskId">
+        DELETE FROM xw_task_hit WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteIngestEventsByTaskId">
+        DELETE FROM xw_ingest_event WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteToolEventsByTaskId">
+        DELETE FROM xw_tool_event WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deletePhasesByTaskId">
+        DELETE FROM xw_task_phase WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteMessagesByTaskId">
+        DELETE FROM xw_chat_message WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteDisplayRecordsByTaskId">
+        DELETE FROM collect_display_records WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteCollectImagesByTaskId">
+        DELETE FROM collect_images WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteCollectPostsByTaskId">
+        DELETE FROM collect_posts WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteCollectProfilesByTaskId">
+        DELETE FROM collect_profiles WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteCrossPlatformCandidatesByTaskId">
+        DELETE FROM cross_platform_candidates WHERE task_id = #{taskId}
+    </delete>
+
+    <delete id="deleteTaskById">
+        DELETE FROM xw_chat_task WHERE task_id = #{taskId}
+    </delete>
 
 </mapper>

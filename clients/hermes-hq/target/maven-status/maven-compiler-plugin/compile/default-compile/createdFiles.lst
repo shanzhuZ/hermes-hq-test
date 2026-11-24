@@ -1,1 +1,2 @@
 com\hermeshq\task\service\HistoryQueryService.class
+com\hermeshq\batch\service\ReportBatchStartService.class

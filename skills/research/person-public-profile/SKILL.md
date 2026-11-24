@@ -8,7 +8,7 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [person, public-profile, osint, 人物公开资料, 公开资料核查, 未核实, 原文链接, maigret, 自主规划]
-    related_skills: [person-relation-tag-query, entity-library-query, org-relation-query]
+    related_skills: [person-report-qa, person-relation-tag-query, entity-library-query, org-relation-query]
 ---
 
 # 人物公开资料核查写报（person-public-profile）

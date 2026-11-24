@@ -29,6 +29,9 @@ public interface XwTaskMapper {
 
     Map<String, Object> selectTaskById(@Param("taskId") String taskId);
 
+    /** 按 taskId 列表批量查任务（Excel 批次 status 轮询）。 */
+    List<Map<String, Object>> selectTasksByIds(@Param("taskIds") List<String> taskIds);
+
     Map<String, Object> selectSessionById(@Param("sessionId") String sessionId);
 
     Map<String, Object> selectActiveTaskByHermesSession(@Param("hermesSessionId") String hermesSessionId);
@@ -67,4 +70,30 @@ public interface XwTaskMapper {
 
     /** 人物写报标签（成报附属）；表不存在时由调用方吞异常。 */
     List<Map<String, Object>> selectPersonTagsByTaskId(@Param("taskId") String taskId);
+
+    // ---------- 历史删除（按 taskId 清关联） ----------
+
+    int deletePersonTagsByTaskId(@Param("taskId") String taskId);
+
+    int deleteTaskHitsByTaskId(@Param("taskId") String taskId);
+
+    int deleteIngestEventsByTaskId(@Param("taskId") String taskId);
+
+    int deleteToolEventsByTaskId(@Param("taskId") String taskId);
+
+    int deletePhasesByTaskId(@Param("taskId") String taskId);
+
+    int deleteMessagesByTaskId(@Param("taskId") String taskId);
+
+    int deleteDisplayRecordsByTaskId(@Param("taskId") String taskId);
+
+    int deleteCollectImagesByTaskId(@Param("taskId") String taskId);
+
+    int deleteCollectPostsByTaskId(@Param("taskId") String taskId);
+
+    int deleteCollectProfilesByTaskId(@Param("taskId") String taskId);
+
+    int deleteCrossPlatformCandidatesByTaskId(@Param("taskId") String taskId);
+
+    int deleteTaskById(@Param("taskId") String taskId);
 }

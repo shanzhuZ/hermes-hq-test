@@ -1,7 +1,9 @@
 package com.hermeshq.task.controller;
 
+import com.hermeshq.gateway.HermesGatewayClient;
 import com.hermeshq.task.mapper.XwTaskMapper;
 import com.hermeshq.task.service.ApiStatusCompat;
+import com.hermeshq.task.service.ApiTimeCompat;
 import com.hermeshq.task.service.TaskCreateService;
 import com.hermeshq.task.service.TaskEndService;
 import com.hermeshq.task.service.TaskFinalAnswerQueryService;
@@ -49,6 +51,30 @@ public class TaskApiController {
 
     @Autowired
     private XwTaskMapper xwTaskMapper;
+
+    @Autowired
+    private HermesGatewayClient hermesGatewayClient;
+
+    /**
+     * 新对话：向 Hermes 申请 session_id（对齐 xa）。
+     * <p>
+     * 可选；{@code /tasks/start}、{@code /collect/start} 无 session 时也会自动建。
+     * 返回的 {@code sessionId} 即 Gateway session，可原样传给 start 的 sessionId / hermesSessionId。
+     */
+    @PostMapping("/conversations")
+    public ResponseEntity<Map<String, Object>> createConversation() {
+        try {
+            String sessionId = hermesGatewayClient.createSession();
+            Map<String, Object> body = new LinkedHashMap<String, Object>();
+            body.put("sessionId", sessionId);
+            return ResponseEntity.status(HttpStatus.CREATED).body(body);
+        } catch (Exception e) {
+            Map<String, Object> err = new LinkedHashMap<String, Object>();
+            err.put("error", "gateway_create_session_failed");
+            err.put("detail", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(err);
+        }
+    }
 
     /**
      * 新建任务（前端主入口）。
@@ -125,8 +151,8 @@ public class TaskApiController {
         body.put("status", apiStatus);
         body.put("statusLabel", ApiStatusCompat.statusLabel(apiStatus));
         body.put("currentPhase", task.get("current_phase"));
-        body.put("startedAt", task.get("started_at"));
-        body.put("finishedAt", task.get("finished_at"));
+        body.put("startedAt", ApiTimeCompat.format(task.get("started_at")));
+        body.put("finishedAt", ApiTimeCompat.format(task.get("finished_at")));
         body.put("treeUrl", "/api/tasks/" + taskId + "/tree");
         body.put("finalAnswerUrl", "/api/tasks/" + taskId + "/final-answer");
         return ResponseEntity.ok(body);
