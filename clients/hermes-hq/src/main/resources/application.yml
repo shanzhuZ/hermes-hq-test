@@ -20,6 +20,17 @@ spring:
     username: root
     password: "Yvns!niwo^coc57Qpoi"
 
+# 登录 ES（与 hermes-xa 登录索引 hermes_xa_login_info 同源）
+es:
+  host: ${ES_LOGIN_HOST:192.168.3.226}
+  port: ${ES_LOGIN_PORT:9201}
+  scheme: ${ES_LOGIN_SCHEME:https}
+  username: ${ES_LOGIN_USERNAME:elastic}
+  password: ${ES_LOGIN_PASSWORD:i7Smzj2wVUndynjJXXv76A==}
+  connect-timeout: 10000
+  socket-timeout: 60000
+  login-index: ${ES_LOGIN_INDEX:hermes_xa_login_info}
+
 # Hermes Gateway（建 session + chat/stream）
 hermes:
   gateway:

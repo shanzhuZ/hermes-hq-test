@@ -29,7 +29,8 @@ public class HistoryApiController {
      * 历史任务分页。
      * <p>
      * query: page, pageSize, taskType/skillName（collect|expand|verify|report|…）,
-     * status（pending|running|completed|cancelled|failed；completed 对应库内 done）
+     * status（pending|running|completed|cancelled|failed；completed 对应库内 done）,
+     * userId/user_id（可选，按登录用户筛选）
      */
     @GetMapping("/tasks")
     public ResponseEntity<?> listTasks(
@@ -37,10 +38,13 @@ public class HistoryApiController {
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize,
             @RequestParam(value = "skillName", required = false) String skillName,
             @RequestParam(value = "taskType", required = false) String taskType,
-            @RequestParam(value = "status", required = false) String status) {
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "userId", required = false) String userId,
+            @RequestParam(value = "user_id", required = false) String userIdSnake) {
         try {
             String skill = skillName != null && !skillName.trim().isEmpty() ? skillName : taskType;
-            return ResponseEntity.ok(historyQueryService.listTasks(page, pageSize, skill, status));
+            String uid = userId != null && !userId.trim().isEmpty() ? userId : userIdSnake;
+            return ResponseEntity.ok(historyQueryService.listTasks(page, pageSize, skill, status, uid));
         } catch (ResponseStatusException e) {
             return error(e);
         } catch (Exception e) {
@@ -54,8 +58,14 @@ public class HistoryApiController {
             return ResponseEntity.ok(historyQueryService.getTaskDetail(taskId));
         } catch (ResponseStatusException e) {
             return error(e);
-        } catch (Exception e) {
-            return error(HttpStatus.INTERNAL_SERVER_ERROR, "get_history_task_failed", e.getMessage());
+        } catch (Throwable e) {
+            e.printStackTrace();
+            String detail = e.getClass().getName() + ": " + e.getMessage();
+            if (e.getCause() != null) {
+                detail = detail + " | cause=" + e.getCause().getClass().getName()
+                        + ": " + e.getCause().getMessage();
+            }
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, "get_history_task_failed", detail);
         }
     }
 

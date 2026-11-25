@@ -92,6 +92,8 @@ mcp_servers:
     command: D:/environment/node/node_cache/firecrawl-mcp.cmd
     args: []
     env:
+      # 走本地 Key 轮换代理时设 FIRECRAWL_API_URL=http://127.0.0.1:3010（见 scripts/firecrawl-proxy）
+      FIRECRAWL_API_URL: ${FIRECRAWL_API_URL}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
     supports_parallel_tool_calls: true
     timeout: 180

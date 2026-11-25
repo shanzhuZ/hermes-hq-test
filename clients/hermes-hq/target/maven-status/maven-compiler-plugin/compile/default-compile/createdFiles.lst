@@ -1,2 +1,8 @@
+com\hermeshq\task\service\DialoguesQueryService.class
+com\hermeshq\config\ElasticsearchConfig.class
+com\hermeshq\task\controller\DialoguesApiController.class
+com\hermeshq\auth\controller\LoginController.class
+com\hermeshq\auth\service\LoginService.class
+com\hermeshq\common\Result.class
 com\hermeshq\task\service\HistoryQueryService.class
 com\hermeshq\batch\service\ReportBatchStartService.class

@@ -34,6 +34,10 @@ public class HistoryQueryService {
     private TaskFinalAnswerQueryService taskFinalAnswerQueryService;
 
     public Map<String, Object> listTasks(int page, int pageSize, String skillName, String status) {
+        return listTasks(page, pageSize, skillName, status, null);
+    }
+
+    public Map<String, Object> listTasks(int page, int pageSize, String skillName, String status, String userId) {
         if (page < 1) {
             page = 1;
         }
@@ -47,10 +51,11 @@ public class HistoryQueryService {
         String skill = resolveSkillFilter(skillName);
         String dbStatus = normalizeHistoryStatusFilter(status);
         String apiStatus = dbStatus == null ? null : ApiStatusCompat.toApiStatus(dbStatus);
+        String uid = TaskCreateService.normalizeUserId(userId);
 
-        int total = xwTaskMapper.countHistoryTasks(skill, dbStatus);
+        int total = xwTaskMapper.countHistoryTasks(skill, dbStatus, uid);
         int offset = (page - 1) * pageSize;
-        List<Map<String, Object>> rows = xwTaskMapper.selectHistoryTasks(skill, dbStatus, offset, pageSize);
+        List<Map<String, Object>> rows = xwTaskMapper.selectHistoryTasks(skill, dbStatus, uid, offset, pageSize);
 
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
         if (rows != null) {
@@ -70,6 +75,9 @@ public class HistoryQueryService {
         if (apiStatus != null) {
             body.put("status", apiStatus);
             body.put("statusLabel", ApiStatusCompat.historyStatusLabel(apiStatus));
+        }
+        if (uid != null) {
+            body.put("userId", uid);
         }
         body.put("list", list);
         return body;
@@ -94,14 +102,24 @@ public class HistoryQueryService {
         body.put("answerMarkdown", stringVal(task.get("answer_markdown")));
         body.put("errorMessage", stringVal(task.get("error_message")));
         body.put("question", buildQuestion(taskId, task, userInput));
-        body.put("report", taskFinalAnswerQueryService.getFinalAnswer(taskId));
+        try {
+            body.put("report", taskFinalAnswerQueryService.getFinalAnswer(taskId));
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "detail_report_failed: " + e.getMessage());
+        }
         body.put("treeUrl", "/api/tasks/" + taskId + "/tree");
         body.put("finalAnswerUrl", "/api/tasks/" + taskId + "/final-answer");
-        body.put("phases", sanitizePhaseTimes(xwTaskMapper.selectPhasesByTaskId(taskId)));
+        try {
+            body.put("phases", sanitizePhaseTimes(xwTaskMapper.selectPhasesByTaskId(taskId)));
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "detail_phases_failed: " + e.getMessage());
+        }
         return body;
     }
 
-    /** phases 原样行里的时间字段去掉 T。 */
+    /** phases 原样行里的时间字段去掉 T（兼容 snake_case / camelCase 键）。 */
     private static List<Map<String, Object>> sanitizePhaseTimes(List<Map<String, Object>> phases) {
         if (phases == null || phases.isEmpty()) {
             return phases;
@@ -112,13 +130,26 @@ public class HistoryQueryService {
                 continue;
             }
             Map<String, Object> copy = new LinkedHashMap<String, Object>(row);
-            copy.put("started_at", ApiTimeCompat.format(row.get("started_at")));
-            copy.put("finished_at", ApiTimeCompat.format(row.get("finished_at")));
-            copy.put("created_at", ApiTimeCompat.format(row.get("created_at")));
-            copy.put("updated_at", ApiTimeCompat.format(row.get("updated_at")));
+            String started = ApiTimeCompat.format(firstVal(row, "started_at", "startedAt"));
+            String finished = ApiTimeCompat.format(firstVal(row, "finished_at", "finishedAt"));
+            String created = ApiTimeCompat.format(firstVal(row, "created_at", "createdAt"));
+            String updated = ApiTimeCompat.format(firstVal(row, "updated_at", "updatedAt"));
+            copy.put("started_at", started);
+            copy.put("startedAt", started);
+            copy.put("finished_at", finished);
+            copy.put("finishedAt", finished);
+            copy.put("created_at", created);
+            copy.put("createdAt", created);
+            copy.put("updated_at", updated);
+            copy.put("updatedAt", updated);
             out.add(copy);
         }
         return out;
+    }
+
+    private static Object firstVal(Map<String, Object> row, String k1, String k2) {
+        Object v = row.get(k1);
+        return v != null ? v : row.get(k2);
     }
 
     /**
@@ -218,6 +249,7 @@ public class HistoryQueryService {
         item.put("taskId", tid);
         item.put("sessionId", row.get("session_id"));
         item.put("hermesSessionId", row.get("hermes_session_id"));
+        item.put("userId", row.get("user_id"));
         item.put("skillName", skill);
         // 对齐 xa：中文业务名 + 前端短码
         item.put("taskType", ApiStatusCompat.toTaskTypeLabel(skill));

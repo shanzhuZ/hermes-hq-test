@@ -25,6 +25,7 @@ mvn spring-boot:run
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
+| POST | `/api/login` | **账密登录**（对齐 xa；查 ES `hermes_xa_login_info`） |
 | POST | `/api/conversations` | **新建会话**（201；对齐 xa；返回 Gateway `sessionId`） |
 | POST | `/api/tasks/start` | 新建任务（202） |
 | POST | `/api/collect/start` | 同上，默认 skill=collect |
@@ -45,6 +46,18 @@ mvn spring-boot:run
 | POST | `/api/report/batch/status` | **Excel 批次状态**轮询（对齐 xa；`done`→`completed`） |
 | POST | `/api/report/export/word` | **批量导出 Word**（ZIP；对齐 xa） |
 
+### 登录（对齐 xa）
+
+查 ES 索引 `hermes_xa_login_info`（默认 `https://192.168.3.226:9201`，可用 `ES_LOGIN_*` 覆盖）。
+
+```bash
+curl -s -X POST http://127.0.0.1:4378/api/login \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"xxx\",\"password\":\"yyy\"}"
+# 成功：{ "code":200, "message":"登录成功", "totalCount":1, "totalPage":1, "records":{"user_id":"..."} }
+# 失败：code=400，message 为错误说明
+```
+
 ### 新建会话（可选，对齐 xa）
 
 ```bash
@@ -58,7 +71,8 @@ curl -s -X POST http://127.0.0.1:4378/api/conversations
 ```bash
 curl -s -X POST http://127.0.0.1:4378/api/tasks/start \
   -H "Content-Type: application/json" \
-  -d "{\"message\":\"账号信息采集：Twitter @elonmusk，需要跨平台\",\"skillName\":\"collect\",\"payload\":{\"platform\":\"twitter\",\"handle\":\"elonmusk\"}}"
+  -d "{\"message\":\"账号信息采集：Twitter @elonmusk，需要跨平台\",\"skillName\":\"collect\",\"userId\":\"登录返回的user_id\",\"payload\":{\"platform\":\"twitter\",\"handle\":\"elonmusk\"}}"
+# userId 可选：登录 POST /api/login 返回的 records.user_id，写入 xw_chat_task.user_id
 
 # 02 账号扩建
 curl -s -X POST http://127.0.0.1:4378/api/tasks/start \

@@ -8,6 +8,7 @@ auth.lock
 **/*credentials*
 **/*.pem
 **/*.ppk
+scripts/firecrawl-proxy/keys.txt
 
 # Hermes 运行时状态
 state.db

@@ -29,21 +29,21 @@ public class JacksonTimeConfig {
         return new Jackson2ObjectMapperBuilderCustomizer() {
             @Override
             public void customize(Jackson2ObjectMapperBuilder builder) {
-                TimeSerializer ser = new TimeSerializer();
-                // serializerByType 优先于 JavaTimeModule 默认 ISO（带 T）
-                builder.serializerByType(LocalDateTime.class, ser);
-                builder.serializerByType(OffsetDateTime.class, ser);
-                builder.serializerByType(Instant.class, ser);
-                builder.serializerByType(Timestamp.class, ser);
-                builder.serializerByType(Date.class, ser);
-                builder.serializerByType(java.sql.Date.class, ser);
+                // 按具体类型注册，避免用 Object 序列化器挂多类型导致写响应失败
+                builder.serializerByType(LocalDateTime.class, new LocalDateTimeSer());
+                builder.serializerByType(OffsetDateTime.class, new OffsetDateTimeSer());
+                builder.serializerByType(Instant.class, new InstantSer());
+                builder.serializerByType(Timestamp.class, new TimestampSer());
+                builder.serializerByType(Date.class, new DateSer());
+                builder.serializerByType(java.sql.Date.class, new SqlDateSer());
 
                 SimpleModule module = new SimpleModule("ApiTimeCompatModule");
-                module.addSerializer(LocalDateTime.class, ser);
-                module.addSerializer(OffsetDateTime.class, ser);
-                module.addSerializer(Instant.class, ser);
-                module.addSerializer(Timestamp.class, ser);
-                module.addSerializer(Date.class, ser);
+                module.addSerializer(LocalDateTime.class, new LocalDateTimeSer());
+                module.addSerializer(OffsetDateTime.class, new OffsetDateTimeSer());
+                module.addSerializer(Instant.class, new InstantSer());
+                module.addSerializer(Timestamp.class, new TimestampSer());
+                module.addSerializer(Date.class, new DateSer());
+                module.addSerializer(java.sql.Date.class, new SqlDateSer());
                 builder.modules(new JavaTimeModule(), module);
                 builder.featuresToDisable(
                         com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
@@ -51,16 +51,60 @@ public class JacksonTimeConfig {
         };
     }
 
-    private static final class TimeSerializer extends JsonSerializer<Object> {
+    private static void writeFormatted(Object value, JsonGenerator gen) throws IOException {
+        String text = ApiTimeCompat.format(value);
+        if (text == null) {
+            gen.writeNull();
+        } else {
+            gen.writeString(text);
+        }
+    }
+
+    private static final class LocalDateTimeSer extends JsonSerializer<LocalDateTime> {
         @Override
-        public void serialize(Object value, JsonGenerator gen, SerializerProvider serializers)
+        public void serialize(LocalDateTime value, JsonGenerator gen, SerializerProvider serializers)
                 throws IOException {
-            String text = ApiTimeCompat.format(value);
-            if (text == null) {
-                gen.writeNull();
-            } else {
-                gen.writeString(text);
-            }
+            writeFormatted(value, gen);
+        }
+    }
+
+    private static final class OffsetDateTimeSer extends JsonSerializer<OffsetDateTime> {
+        @Override
+        public void serialize(OffsetDateTime value, JsonGenerator gen, SerializerProvider serializers)
+                throws IOException {
+            writeFormatted(value, gen);
+        }
+    }
+
+    private static final class InstantSer extends JsonSerializer<Instant> {
+        @Override
+        public void serialize(Instant value, JsonGenerator gen, SerializerProvider serializers)
+                throws IOException {
+            writeFormatted(value, gen);
+        }
+    }
+
+    private static final class TimestampSer extends JsonSerializer<Timestamp> {
+        @Override
+        public void serialize(Timestamp value, JsonGenerator gen, SerializerProvider serializers)
+                throws IOException {
+            writeFormatted(value, gen);
+        }
+    }
+
+    private static final class DateSer extends JsonSerializer<Date> {
+        @Override
+        public void serialize(Date value, JsonGenerator gen, SerializerProvider serializers)
+                throws IOException {
+            writeFormatted(value, gen);
+        }
+    }
+
+    private static final class SqlDateSer extends JsonSerializer<java.sql.Date> {
+        @Override
+        public void serialize(java.sql.Date value, JsonGenerator gen, SerializerProvider serializers)
+                throws IOException {
+            writeFormatted(value, gen);
         }
     }
 }

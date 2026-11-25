@@ -9,8 +9,8 @@
     </insert>
 
     <insert id="insertTask">
-        INSERT INTO xw_chat_task (task_id, session_id, skill_name, status, user_message, current_phase)
-        VALUES (#{taskId}, #{sessionId}, #{skillName}, 'pending', #{userMessage}, 'planning')
+        INSERT INTO xw_chat_task (task_id, session_id, user_id, skill_name, status, user_message, current_phase)
+        VALUES (#{taskId}, #{sessionId}, #{userId}, #{skillName}, 'pending', #{userMessage}, 'planning')
     </insert>
 
     <insert id="insertUserMessage">
@@ -37,7 +37,7 @@
     </select>
 
     <select id="selectTaskById" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.user_message,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.user_message,
                t.answer_markdown, t.error_message, t.current_phase,
                t.started_at, t.finished_at, t.created_at, t.updated_at,
                s.hermes_session_id
@@ -48,7 +48,7 @@
     </select>
 
     <select id="selectTasksByIds" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.user_message,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.user_message,
                t.error_message, t.current_phase,
                t.started_at, t.finished_at, t.created_at, t.updated_at,
                s.hermes_session_id
@@ -155,11 +155,139 @@
             <if test="status != null and status != ''">
                 AND t.status = #{status}
             </if>
+            <if test="userId != null and userId != ''">
+                AND t.user_id = #{userId}
+            </if>
         </where>
     </select>
 
+    <select id="countTasksGroupBySkillName" resultType="java.util.HashMap">
+        SELECT t.skill_name AS skill_name, COUNT(1) AS cnt
+        FROM xw_chat_task t
+        GROUP BY t.skill_name
+    </select>
+
+    <sql id="dialoguesSkillFilter">
+        <choose>
+            <when test="skillNames == null">
+                <!-- 不按类型过滤 -->
+            </when>
+            <when test="skillNames != null and skillNames.size() == 0">
+                AND 1 = 0
+            </when>
+            <otherwise>
+                AND t.skill_name IN
+                <foreach collection="skillNames" item="sn" open="(" separator="," close=")">
+                    #{sn}
+                </foreach>
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="countDialogues" resultType="int">
+        SELECT COUNT(1)
+        FROM xw_chat_task t
+        <where>
+            <include refid="dialoguesSkillFilter"/>
+        </where>
+    </select>
+
+    <!--
+      对话分页：以 task 为行；附带 user_input / answer / cancelled 摘要字段，
+      Service 按 cancelled > summary > user_input 折叠（对齐 xa）。
+    -->
+    <select id="selectDialoguesPage" resultType="java.util.HashMap">
+        SELECT t.task_id,
+               t.session_id,
+               t.skill_name,
+               t.status,
+               t.user_message,
+               t.answer_markdown,
+               t.error_message,
+               t.created_at,
+               (
+                   SELECT u.id
+                   FROM xw_chat_message u
+                   WHERE u.task_id = t.task_id
+                     AND u.msg_type = 'user_input'
+                   ORDER BY u.id ASC
+                   LIMIT 1
+               ) AS user_input_id,
+               (
+                   SELECT u.payload_json
+                   FROM xw_chat_message u
+                   WHERE u.task_id = t.task_id
+                     AND u.msg_type = 'user_input'
+                     AND u.payload_json IS NOT NULL
+                   ORDER BY u.id ASC
+                   LIMIT 1
+               ) AS payload_json,
+               (
+                   SELECT u.created_at
+                   FROM xw_chat_message u
+                   WHERE u.task_id = t.task_id
+                     AND u.msg_type = 'user_input'
+                   ORDER BY u.id ASC
+                   LIMIT 1
+               ) AS user_input_created_at,
+               (
+                   SELECT a.id
+                   FROM xw_chat_message a
+                   WHERE a.task_id = t.task_id
+                     AND a.msg_type IN ('answer', 'summary')
+                   ORDER BY a.id DESC
+                   LIMIT 1
+               ) AS answer_id,
+               (
+                   SELECT a.content
+                   FROM xw_chat_message a
+                   WHERE a.task_id = t.task_id
+                     AND a.msg_type IN ('answer', 'summary')
+                   ORDER BY a.id DESC
+                   LIMIT 1
+               ) AS answer_content,
+               (
+                   SELECT a.created_at
+                   FROM xw_chat_message a
+                   WHERE a.task_id = t.task_id
+                     AND a.msg_type IN ('answer', 'summary')
+                   ORDER BY a.id DESC
+                   LIMIT 1
+               ) AS answer_created_at,
+               (
+                   SELECT c.id
+                   FROM xw_chat_message c
+                   WHERE c.task_id = t.task_id
+                     AND c.msg_type = 'cancelled'
+                   ORDER BY c.id DESC
+                   LIMIT 1
+               ) AS cancelled_id,
+               (
+                   SELECT c.content
+                   FROM xw_chat_message c
+                   WHERE c.task_id = t.task_id
+                     AND c.msg_type = 'cancelled'
+                   ORDER BY c.id DESC
+                   LIMIT 1
+               ) AS cancelled_content,
+               (
+                   SELECT c.created_at
+                   FROM xw_chat_message c
+                   WHERE c.task_id = t.task_id
+                     AND c.msg_type = 'cancelled'
+                   ORDER BY c.id DESC
+                   LIMIT 1
+               ) AS cancelled_created_at
+        FROM xw_chat_task t
+        <where>
+            <include refid="dialoguesSkillFilter"/>
+        </where>
+        ORDER BY t.created_at DESC, t.task_id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
     <select id="selectHistoryTasks" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.current_phase,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.current_phase,
                t.user_message, t.answer_markdown, t.error_message,
                t.started_at, t.finished_at, t.created_at,
                s.hermes_session_id, s.title AS session_title,
@@ -180,6 +308,9 @@
             </if>
             <if test="status != null and status != ''">
                 AND t.status = #{status}
+            </if>
+            <if test="userId != null and userId != ''">
+                AND t.user_id = #{userId}
             </if>
         </where>
         ORDER BY t.created_at DESC

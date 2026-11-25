@@ -80,6 +80,7 @@ public class TaskApiController {
      * 新建任务（前端主入口）。
      * <p>
      * body: message（必填）, skillName/taskType（可选）, hermesSessionId（可选）, taskId（可选）,
+     * userId/user_id（可选，登录返回的用户 ID，写入 xw_chat_task.user_id）,
      * payload / payloadJson / extra（可选，原样写入 user_input.payload_json，供前端渲染提问）
      */
     @PostMapping("/tasks/start")
@@ -88,6 +89,7 @@ public class TaskApiController {
         String skill = firstNonBlank(req, "skillName", "skill_name", "taskType", "task_type");
         String hermesSessionId = firstNonBlank(req, "hermesSessionId", "hermes_session_id", "sessionId", "session_id");
         String taskId = firstNonBlank(req, "taskId", "task_id");
+        String userId = firstNonBlank(req, "userId", "user_id");
         String payloadJson = TaskCreateService.toPayloadJson(req);
         if (message.isEmpty()) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
@@ -100,7 +102,8 @@ public class TaskApiController {
                     taskId.isEmpty() ? null : taskId,
                     message,
                     skill.isEmpty() ? null : skill,
-                    payloadJson);
+                    payloadJson,
+                    userId.isEmpty() ? null : userId);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(body);
         } catch (IllegalStateException e) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
@@ -140,6 +143,7 @@ public class TaskApiController {
         body.put("taskId", task.get("task_id"));
         body.put("sessionId", task.get("session_id"));
         body.put("hermesSessionId", task.get("hermes_session_id"));
+        body.put("userId", task.get("user_id"));
         body.put("skillName", task.get("skill_name"));
         String dbStatus = task.get("status") == null ? "" : String.valueOf(task.get("status"));
         String apiStatus = ApiStatusCompat.toApiStatus(dbStatus);

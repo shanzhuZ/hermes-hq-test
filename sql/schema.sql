@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS xw_chat_session (
 CREATE TABLE IF NOT EXISTS xw_chat_task (
   task_id             VARCHAR(64)  NOT NULL PRIMARY KEY COMMENT '一次提问/一次 skill 执行',
   session_id          VARCHAR(64)  NOT NULL,
+  user_id             VARCHAR(64)  NULL COMMENT '登录用户ID（hermes_xa_login_info.user_id）',
   skill_name          VARCHAR(64)  NOT NULL COMMENT 'person-public-profile',
   status              VARCHAR(32)  NOT NULL DEFAULT 'pending' COMMENT 'pending,running,done,failed,cancelled',
   user_message        MEDIUMTEXT   NOT NULL,
@@ -27,7 +28,8 @@ CREATE TABLE IF NOT EXISTS xw_chat_task (
   finished_at         DATETIME     NULL,
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_session_created (session_id, created_at)
+  KEY idx_session_created (session_id, created_at),
+  KEY idx_user_created (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会话内单次任务';
 
 CREATE TABLE IF NOT EXISTS xw_chat_message (

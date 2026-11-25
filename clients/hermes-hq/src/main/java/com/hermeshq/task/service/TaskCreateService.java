@@ -40,16 +40,24 @@ public class TaskCreateService {
      * @param message         用户输入
      * @param skillOrType     skill 名或简写 collect/expand/verify/person/01/02/03
      * @param payloadJson     前端原始请求 JSON（可空），写入 user_input.payload_json 供提问渲染
+     * @param userId          登录用户 ID（hermes_xa_login_info.user_id；可空）
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startTask(String hermesSessionId, String taskId, String message, String skillOrType)
             throws Exception {
-        return startTask(hermesSessionId, taskId, message, skillOrType, null);
+        return startTask(hermesSessionId, taskId, message, skillOrType, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startTask(String hermesSessionId, String taskId, String message,
                                          String skillOrType, String payloadJson)
+            throws Exception {
+        return startTask(hermesSessionId, taskId, message, skillOrType, payloadJson, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> startTask(String hermesSessionId, String taskId, String message,
+                                         String skillOrType, String payloadJson, String userId)
             throws Exception {
         String msg = message == null ? "" : message.trim();
         if (msg.isEmpty()) {
@@ -75,9 +83,10 @@ public class TaskCreateService {
         String title = msg.length() > 80 ? msg.substring(0, 80) : msg;
         String gatewayMessage = buildGatewayMessage(skill, msg);
         String payload = normalizePayloadJson(payloadJson);
+        String uid = normalizeUserId(userId);
 
         xwTaskMapper.insertSession(sessionId, hermesSid, title);
-        xwTaskMapper.insertTask(tid, sessionId, skill, msg);
+        xwTaskMapper.insertTask(tid, sessionId, uid, skill, msg);
         xwTaskMapper.insertUserMessage(sessionId, tid, msg, payload);
 
         hermesGatewayClient.submitChatAsync(hermesSid, tid, gatewayMessage);
@@ -87,11 +96,21 @@ public class TaskCreateService {
         body.put("hermesSessionId", hermesSid);
         body.put("taskId", tid);
         body.put("skillName", skill);
+        body.put("userId", uid);
         body.put("status", "pending");
         body.put("newConversation", Boolean.valueOf(newConversation));
         body.put("pollTreeUrl", "/api/tasks/" + tid + "/tree");
         body.put("pollTaskUrl", "/api/tasks/" + tid);
         return body;
+    }
+
+    /** 空串 → null，便于库内 NULL。 */
+    public static String normalizeUserId(String userId) {
+        if (userId == null) {
+            return null;
+        }
+        String s = userId.trim();
+        return s.isEmpty() ? null : s;
     }
 
     /** collect / expand / verify / 01 / 02 / 03 / person 等映射到业务 skill。 */

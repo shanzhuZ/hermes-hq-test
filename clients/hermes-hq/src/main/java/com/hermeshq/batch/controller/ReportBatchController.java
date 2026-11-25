@@ -75,8 +75,9 @@ public class ReportBatchController {
     public ResponseEntity<Map<String, Object>> startBatch(@RequestBody Object req) {
         try {
             String fileName = extractFileName(req);
+            String userId = extractUserId(req);
             List<Map<String, Object>> persons = extractPersons(req);
-            Map<String, Object> body = reportBatchStartService.startBatch(fileName, persons);
+            Map<String, Object> body = reportBatchStartService.startBatch(fileName, persons, userId);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(body);
         } catch (IllegalArgumentException e) {
             return badRequest(e.getMessage());
@@ -122,6 +123,18 @@ public class ReportBatchController {
         }
         if (v == null) {
             v = map.get("excelName");
+        }
+        return v == null ? "" : String.valueOf(v).trim();
+    }
+
+    private String extractUserId(Object req) {
+        if (!(req instanceof Map)) {
+            return "";
+        }
+        Map<?, ?> map = (Map<?, ?>) req;
+        Object v = map.get("userId");
+        if (v == null) {
+            v = map.get("user_id");
         }
         return v == null ? "" : String.valueOf(v).trim();
     }

@@ -40,11 +40,18 @@ public class ReportBatchStartService {
     /**
      * @param fileName Excel 文件名（可空，空则 unknown.xlsx）
      * @param persons  前端确认后的人员列表（可含 selected=false 的行，将被跳过）
+     * @param userId   登录用户 ID（写入每个子任务 xw_chat_task.user_id；可空）
      */
     public Map<String, Object> startBatch(String fileName, List<Map<String, Object>> persons) throws Exception {
+        return startBatch(fileName, persons, null);
+    }
+
+    public Map<String, Object> startBatch(String fileName, List<Map<String, Object>> persons, String userId)
+            throws Exception {
         if (persons == null || persons.isEmpty()) {
             throw new IllegalArgumentException("persons 不能为空");
         }
+        String uid = TaskCreateService.normalizeUserId(userId);
 
         List<Map<String, Object>> selected = new ArrayList<Map<String, Object>>();
         for (Map<String, Object> p : persons) {
@@ -92,12 +99,13 @@ public class ReportBatchStartService {
                 String payloadJson = reportBatchExcelService.buildPayloadJson(person, message);
                 // skill=report → person-public-profile
                 Map<String, Object> accepted = taskCreateService.startTask(
-                        null, null, message, "report", payloadJson);
+                        null, null, message, "report", payloadJson, uid);
                 taskId = str(accepted.get("taskId"));
                 sessionId = str(accepted.get("sessionId"));
                 item.put("ok", Boolean.TRUE);
                 item.put("taskId", taskId);
                 item.put("sessionId", sessionId);
+                item.put("userId", uid);
                 item.put("status", accepted.get("status"));
                 item.put("message", message);
                 item.put("pollTaskUrl", accepted.get("pollTaskUrl"));
@@ -146,6 +154,7 @@ public class ReportBatchStartService {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("batchId", batchId);
         out.put("fileName", safeFileName);
+        out.put("userId", uid);
         out.put("total", Integer.valueOf(selected.size()));
         out.put("success", Integer.valueOf(ok));
         out.put("failed", Integer.valueOf(fail));

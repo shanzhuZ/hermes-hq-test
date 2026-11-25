@@ -16,6 +16,7 @@ public interface XwTaskMapper {
 
     int insertTask(@Param("taskId") String taskId,
                    @Param("sessionId") String sessionId,
+                   @Param("userId") String userId,
                    @Param("skillName") String skillName,
                    @Param("userMessage") String userMessage);
 
@@ -57,10 +58,24 @@ public interface XwTaskMapper {
     Map<String, Object> selectToolEventById(@Param("taskId") String taskId,
                                            @Param("id") long id);
 
-    int countHistoryTasks(@Param("skillName") String skillName, @Param("status") String status);
+    int countHistoryTasks(@Param("skillName") String skillName,
+                          @Param("status") String status,
+                          @Param("userId") String userId);
+
+    /** 按 skill_name 分组统计任务数（供 /api/dialogues/types Tab 计数）。 */
+    List<Map<String, Object>> countTasksGroupBySkillName();
+
+    /** 对话列表总数（按 skill 白名单过滤；空列表表示无匹配）。 */
+    int countDialogues(@Param("skillNames") List<String> skillNames);
+
+    /** 对话列表分页（折叠字段由 Service 组装）。 */
+    List<Map<String, Object>> selectDialoguesPage(@Param("skillNames") List<String> skillNames,
+                                                 @Param("offset") int offset,
+                                                 @Param("limit") int limit);
 
     List<Map<String, Object>> selectHistoryTasks(@Param("skillName") String skillName,
                                                  @Param("status") String status,
+                                                 @Param("userId") String userId,
                                                  @Param("offset") int offset,
                                                  @Param("limit") int limit);
 
