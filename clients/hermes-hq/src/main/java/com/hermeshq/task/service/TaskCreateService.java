@@ -160,24 +160,24 @@ public class TaskCreateService {
     private static String buildGatewayMessage(String skill, String message) {
         if (SKILL_COLLECT.equals(skill)) {
             return "账号信息采集（01）。请严格按 account-intelligence-collect 执行："
-                    + "先 xw_set_skill(skill_name=account-intelligence-collect)，再 xw_submit_plan，各阶段 xw_phase_done。"
+                    + "先 xw_set_skill(skill_name=account-intelligence-collect)，再 xw_submit_plan（可 parent_code 套壳），各阶段 xw_phase_done。"
                     + "禁止 terminal / web_search / browser。\n\n" + message;
         }
         if (SKILL_EXPAND.equals(skill)) {
             return "账号扩建（02）。请严格按 account-intelligence-expand 执行："
-                    + "先 xw_set_skill(skill_name=account-intelligence-expand)，再 xw_submit_plan，各阶段 xw_phase_done。"
+                    + "先 xw_set_skill(skill_name=account-intelligence-expand)，再 xw_submit_plan（可 parent_code 套壳），各阶段 xw_phase_done。"
                     + "主页与发文同批采集；成报四节，首行 ## 一、账号扩建收集；第四节仅 HIGH+种子。"
                     + "禁止 terminal / web_search / browser。\n\n" + message;
         }
         if (SKILL_VERIFY.equals(skill)) {
             return "账号核查（03）。请严格按 account-intelligence-verification 执行："
-                    + "先 xw_set_skill(skill_name=account-intelligence-verification)，再 xw_submit_plan，各阶段 xw_phase_done。"
+                    + "先 xw_set_skill(skill_name=account-intelligence-verification)，再 xw_submit_plan（可 parent_code 套壳），各阶段 xw_phase_done。"
                     + "多种子主页+发文+双流比对；禁止 maigret / terminal / web_search / browser。"
                     + "成报三节，首行 ## 一、账号基础信息。\n\n" + message;
         }
         if (SKILL_PERSON.equals(skill)) {
             return "人物公开资料核查。请严格按 person-public-profile 执行："
-                    + "先 xw_set_skill(skill_name=person-public-profile)，再 xw_submit_plan，各阶段 xw_phase_done。\n\n"
+                    + "先 xw_set_skill(skill_name=person-public-profile)，再 xw_submit_plan（可 parent_code 套壳），各阶段 xw_phase_done。\n\n"
                     + message;
         }
         return message;

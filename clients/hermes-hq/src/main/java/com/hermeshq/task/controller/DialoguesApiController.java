@@ -40,7 +40,7 @@ public class DialoguesApiController {
     /**
      * 历史对话分页（每个 task 折叠一条）。
      * <p>
-     * query: page, pageSize, taskType（collect|expand|verify|report|custom 或 account_*）
+     * query: page, pageSize, taskType（collect|expand|verify|report|excel|custom 或 account_*）
      */
     @GetMapping("/dialogues")
     public ResponseEntity<?> listDialogues(
@@ -55,7 +55,9 @@ public class DialoguesApiController {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
             err.put("error", reason);
             if ("invalid_taskType".equals(reason)) {
-                err.put("hint", "支持 collect/expand/verify/report/custom 或 account_*");
+                err.put("hint", "支持 collect/expand/verify/report/excel 或 account_*");
+            } else if (reason != null && reason.startsWith("excel_batch_list_failed")) {
+                err.put("hint", "请确认已执行 sql/028_xw_batch_excel.sql");
             }
             return ResponseEntity.status(status).body(err);
         } catch (Exception e) {

@@ -41,23 +41,24 @@ metadata:
 
 ## 粗进度（必须先做 · 模型自主）
 
-1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。  
-2. 每完成一阶段 → `xw_phase_done`。  
-3. `profiles_posts` 可按平台 `xw_add_phase_steps` 拆子节点。  
+1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。代码不预插节点。  
+2. **推荐父子嵌套**：粗阶段作父（不传 `parent_code`），细步带 `parent_code`；`profiles_posts` 等再用 `xw_add_phase_steps(parent_code=...)` 按平台拆。  
+3. 每完成一阶段 → `xw_phase_done`（父下有未完成子节点时不可收口父）。  
 4. 核查结论建议 `xw_submit_display_records`（label-value，含判定等级）。  
 5. 先 `xw_phase_done(report)`，**再**单独一轮输出四节正文（本轮尽量**不要**再挂工具）。
 
-### 规划示例（默认跨平台）
+### 规划示例（默认跨平台 · 推荐套壳）
 
 ```json
 {
   "steps": [
-    {"phase_code": "seed", "phase_name": "种子主页采集", "seq": 1},
-    {"phase_code": "maigret", "phase_name": "跨平台发现", "seq": 2},
-    {"phase_code": "profiles_posts", "phase_name": "按平台主页与发文", "seq": 3},
-    {"phase_code": "streams", "phase_name": "文本流与头像图片流核查", "seq": 4},
-    {"phase_code": "account_verify", "phase_name": "可信账号判定", "seq": 5},
-    {"phase_code": "report", "phase_name": "四节扩建报告", "seq": 6}
+    {"phase_code": "expand_flow", "phase_name": "扩建采集与核查", "seq": 1},
+    {"phase_code": "seed", "phase_name": "种子主页采集", "parent_code": "expand_flow", "seq": 2},
+    {"phase_code": "maigret", "phase_name": "跨平台发现", "parent_code": "expand_flow", "seq": 3},
+    {"phase_code": "profiles_posts", "phase_name": "按平台主页与发文", "parent_code": "expand_flow", "seq": 4},
+    {"phase_code": "streams", "phase_name": "文本流与头像图片流核查", "parent_code": "expand_flow", "seq": 5},
+    {"phase_code": "account_verify", "phase_name": "可信账号判定", "parent_code": "expand_flow", "seq": 6},
+    {"phase_code": "report", "phase_name": "四节扩建报告", "seq": 7}
   ]
 }
 ```

@@ -76,4 +76,27 @@
         ORDER BY id ASC
     </select>
 
+    <select id="countBatches" resultType="long">
+        SELECT COUNT(*) FROM report_batch_excel
+    </select>
+
+    <select id="selectBatchesPage" resultType="java.util.HashMap">
+        SELECT batch_id, file_name, status, total_count, success_count, failed_count,
+               uploaded_at, finished_at, created_at, updated_at
+        FROM report_batch_excel
+        ORDER BY uploaded_at DESC, created_at DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="selectPersonsByBatchIds" resultType="java.util.HashMap">
+        SELECT id, batch_id, file_name, row_id, task_id, session_id, person_name,
+               person_json, submit_ok, submit_error, created_at
+        FROM report_batch_excel_persons
+        WHERE batch_id IN
+        <foreach collection="batchIds" item="bid" open="(" separator="," close=")">
+            #{bid}
+        </foreach>
+        ORDER BY id ASC
+    </select>
+
 </mapper>

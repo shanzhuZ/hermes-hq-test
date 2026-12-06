@@ -10,8 +10,8 @@
 |------|------|--------|
 | 1 | **平台 MCP** | 默认首选。先 `tool_search`/`tool_describe` 确认真实工具名再调 |
 | 2 | **Apify** | 无专用 MCP，或 MCP 报错/空结果后 |
-| 3 | **Firecrawl** | 1+2 都失败，或目标是普通网页（非社媒 API 场景） |
-| 4 | **browser / terminal** | 末位；analyze 禁止 terminal |
+| 3 | **Firecrawl**（内置 web_* 或 `mcp__firecrawl__*`） | 1+2 都失败，或目标是普通网页；内置 402→立刻换 MCP firecrawl |
+| 4 | **terminal** | 末位；analyze 禁止 terminal；**全流程禁止 browser** |
 
 常见平台对照（本机启用时）：
 
@@ -29,13 +29,14 @@
 
 ## 0.1 无社交链接时的搜索与降级（`analyze` 专用）
 
-**工具白名单（强制）**：只允许 `web_search`（或 firecrawl **search**）与 **browser** 工具。  
-**禁止**：`terminal` / `curl` / 本地脚本、maigret、twitter/youtube 等平台深采、identity-mcp（均不属于 analyze）。  
-**说明**：analyze 只用搜索定位链接；拿到链接后进入 `main_account` 再按 §0 走 MCP 优先。
+**工具白名单（强制）**：只允许内置 `web_search` 与/或 `mcp__firecrawl__firecrawl_search`（firecrawl search）。  
+**禁止**：一切 **browser**（`browser_exec` / `browser_*`）、`terminal` / `curl` / 本地脚本、maigret、twitter/youtube 等平台深采、identity-mcp（均不属于 analyze）。  
+**说明**：analyze 只用搜索定位链接；拿到链接后进入 `main_account` 再按 §0 走 MCP 优先。部署环境通常无桌面浏览器，**不得**依赖 Chrome 远程调试。
 
-1. 任务未给社交主页：用姓名 + 职位/机构关键词，经 `web_search` 找候选；需要打开结果页时用 browser。
-2. 找到可互指的 X/LinkedIn 等 → 写入 `seed_links`，`phase_done(analyze)` 后进入主账号 / maigret / 认定 / 发文（主页采集按 §0）。
-3. 搜不到可靠社交链接 → `skip_social_pipeline=true`，**不要**空跑主账号与发文；进入 `public_web` 用讲者页、官网、新闻等补信息后写报。
+1. 任务未给社交主页：用姓名 + 职位/机构关键词，经 `web_search` 或直接 `mcp__firecrawl__firecrawl_search` 找候选。
+2. 内置 `web_search` 若返回 `Payment Required` / 402 / Insufficient credits → **立刻**改 `mcp__firecrawl__firecrawl_search`，备注「内置额度不足，改走 firecrawl MCP」；禁止连打、禁止改走 browser。
+3. 找到可互指的 X/LinkedIn 等 → 写入 `seed_links`，`phase_done(analyze)` 后进入主账号 / maigret / 认定 / 发文（主页采集按 §0）。
+4. 搜不到可靠社交链接 → `skip_social_pipeline=true`，**不要**空跑主账号与发文；进入 `public_web` 用讲者页、官网、新闻等补信息后写报。
 
 > 短链 `curl` 展开、maigret 抽验等 **terminal** 用法仅允许在 `main_account` / `maigret` 等后续阶段，不得出现在 `analyze`。
 
@@ -77,8 +78,7 @@ curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>
 - 只采公开可见字段；失败写原因，换下一来源，不编造。
 - 讲者页与机构页互指（同名 + 同机构 + 链到同一 LinkedIn）可支撑 high 置信身份关联。
 - 学位年份以学校/会议原始材料为准；材料不足则「仍建议以学校原始档案复核」。
-
-浏览器降级（firecrawl TLS/超时失败时）：`browser_navigate` 打开目标 URL，用 snapshot / console 抽取可见文本与外链；仍失败则该来源标暂无。
+- **禁止 browser 降级**。内置 `web_extract` 失败 → 同 URL 改 `mcp__firecrawl__firecrawl_scrape`；firecrawl 仍失败 → 该来源标「未核实 / 暂无」，换下一来源。
 
 ## 4. X/Twitter 发文采样（立场与公开表达）
 

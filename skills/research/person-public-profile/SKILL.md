@@ -1,7 +1,7 @@
 ---
 name: person-public-profile
 description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), outputs Chinese final report (v3.1) via assistant message—no .md/.docx file—then xw_submit_tags for structured Q&A filters. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
-version: 1.3.1
+version: 1.3.3
 author: hermes-hq
 license: MIT
 platforms: [linux, macos, windows]
@@ -36,26 +36,29 @@ metadata:
    调用前可用 `tool_search` / `tool_describe` **确认工具名**；不得因搜了一轮没找到就断言「无 twitter MCP」。
 2. **Apify（无专用 MCP 或 MCP 明确失败时）**  
    例：Instagram / TikTok / Facebook / Telegram / GitHub 等本机 Apify Actor。
-3. **Firecrawl**（search / scrape）  
-   仅当 1、2 均不可用、报错或返回空，或目标是**普通网页**（官网、新闻、讲者页）时使用。
-4. **browser / terminal**  
-   末位降级；`analyze` 阶段仍禁止 terminal；短链 `curl -sI -L` 仅 `main_account` 及之后允许。
+3. **Firecrawl**（search / scrape；含内置 `web_search`/`web_extract` 与 `mcp__firecrawl__*`）  
+   仅当 1、2 均不可用、报错或返回空，或目标是**普通网页**（官网、新闻、讲者页）时使用。  
+   内置层若报 `Payment Required` / 402 / 额度不足 → **立刻**改调 `mcp__firecrawl__firecrawl_search` / `firecrawl_scrape`，禁止连打、禁止因此改走 browser。
+4. **terminal**（末位；**禁止 browser**）  
+   `analyze` 阶段禁止 terminal；短链 `curl -sI -L` 仅 `main_account` 及之后允许。  
+   **全流程禁止** `browser_*` / `browser_exec` / `browser_navigate` 等浏览器工具（部署环境通常无桌面 Chrome，不得依赖远程调试授权）。
 
 **硬约束：**
 
 - 用户已给 `x.com` / `twitter.com` / YouTube / 微博等链接时：`main_account` / `posts` **必须先调对应 MCP**，不得直接 `firecrawl_scrape` 该主页。  
 - MCP 失败（超时、鉴权、空结果）→ 在阶段备注写明原因 → 再降级 Apify → 再 firecrawl。  
-- `public_web` 采非社媒网页时，firecrawl 可作为首选；一旦落到社媒主页/发文 URL，仍回到本优先级。
+- `public_web` 采非社媒网页时，firecrawl / `web_extract` 为首选；失败标「未核实」，**不要**降级 browser。一旦落到社媒主页/发文 URL，仍回到本优先级。
 
 ## 粗进度规划（必须先做 · 模型自主）
 
-1. **立刻**调用 `xw_submit_plan`，**必须传 `steps`**（`phase_code` / `phase_name` / `seq`）。  
-2. **禁止** `use_default` 或空 `steps`。  
-3. 可按任务增删/改名/合并步骤；有社交线索时建议覆盖下方七步能力；**无社交时可在提交计划时省略** `main_account` / `maigret` / `account_confirm` / `posts`，或提交后快速 `phase_done` 带过（状态记 `done` 即可，备注写 skipped 原因）。  
-4. 每完成一阶段 → `xw_phase_done(phase_code=...)`。  
-5. **运行中追加节点（可选）**：发现新平台账号、亲友线索等需要拆分子任务时，调用 `xw_add_phase_steps` 写入子节点（仅入库；**何时加、加什么由模型决定**）。  
-6. **撰写**：先单独 `xw_phase_done(report)`（**不夹带终稿**）；工具返回后再输出完整中文成报正文。  
-7. **成报后打标（必做，若计划含 `tag`）**：成报正文输出后，调用 `xw_submit_tags`（受控维度，见 tag-dimensions），再 `xw_phase_done(tag)`。  
+1. **立刻**调用 `xw_submit_plan`，**必须传 `steps`**（`phase_code` / `phase_name` / 可选 `parent_code` / `seq`）。  
+2. **禁止** `use_default` 或空 `steps`。代码**不预插**任何业务节点，树长什么样完全由本次计划决定。  
+3. **父子嵌套（推荐）**：先规划粗阶段**父节点**（不传 `parent_code`），细步带 `parent_code=父的 phase_code` 挂在父下，前端才会套壳、层次更清晰。同一批 `steps` 里父须先于子出现。运行中再拆用 `xw_add_phase_steps(parent_code=...)`。  
+4. 可按任务增删/改名/合并步骤；有社交线索时建议覆盖下方能力；**无社交时可在提交计划时省略** `main_account` / `maigret` / `account_confirm` / `posts`，或提交后快速 `phase_done` 带过（状态记 `done` 即可，备注写 skipped 原因）。  
+5. 每完成一阶段 → `xw_phase_done(phase_code=...)`；父节点下仍有未完成子节点时禁止收口父节点。  
+6. **运行中追加节点（可选）**：发现新平台账号、亲友线索等需要拆分子任务时，调用 `xw_add_phase_steps` 写入子节点（仅入库；**何时加、加什么由模型决定**）。  
+7. **撰写**：先单独 `xw_phase_done(report)`（**不夹带终稿**）；工具返回后再输出完整中文成报正文。  
+8. **成报后打标（必做，若计划含 `tag`）**：成报正文输出后，调用 `xw_submit_tags`（受控维度，见 tag-dimensions），再 `xw_phase_done(tag)`。  
    - 终稿后**仅允许**再调：`xw_submit_tags`、`xw_phase_done(tag)`（及为打标服务的 `tool_describe`）。  
    - 禁止速览/概论；打标完成后再结束。
 
@@ -100,22 +103,26 @@ metadata:
 
 ### 规划示例（可改写；可因无社交而缩短）
 
+扁平写法仍可用；**推荐父子套壳**（父无 `parent_code`，子挂父）：
+
 ```json
 {
   "steps": [
-    {"phase_code": "analyze", "phase_name": "分析（判断是否有/能否搜到社交链接）", "seq": 1},
-    {"phase_code": "main_account", "phase_name": "主账号采集", "seq": 2},
-    {"phase_code": "maigret", "phase_name": "maigret跨平台发现", "seq": 3},
-    {"phase_code": "account_confirm", "phase_name": "账号认定", "seq": 4},
-    {"phase_code": "public_web", "phase_name": "公开网页检索", "seq": 5},
-    {"phase_code": "posts", "phase_name": "认定发文采集", "seq": 6},
-    {"phase_code": "report", "phase_name": "公开资料报告生成", "seq": 7},
-    {"phase_code": "tag", "phase_name": "结构化打标", "seq": 8}
+    {"phase_code": "intake", "phase_name": "信息采集", "seq": 1},
+    {"phase_code": "analyze", "phase_name": "分析（判断是否有/能否搜到社交链接）", "parent_code": "intake", "seq": 2},
+    {"phase_code": "main_account", "phase_name": "主账号采集", "parent_code": "intake", "seq": 3},
+    {"phase_code": "maigret", "phase_name": "maigret跨平台发现", "parent_code": "intake", "seq": 4},
+    {"phase_code": "account_confirm", "phase_name": "账号认定", "parent_code": "intake", "seq": 5},
+    {"phase_code": "public_web", "phase_name": "公开网页检索", "parent_code": "intake", "seq": 6},
+    {"phase_code": "posts", "phase_name": "认定发文采集", "parent_code": "intake", "seq": 7},
+    {"phase_code": "output", "phase_name": "成报与打标", "seq": 8},
+    {"phase_code": "report", "phase_name": "公开资料报告生成", "parent_code": "output", "seq": 9},
+    {"phase_code": "tag", "phase_name": "结构化打标", "parent_code": "output", "seq": 10}
   ]
 }
 ```
 
-无社交示例（允许）：`analyze` → `public_web` → `report` → `tag`。
+无社交示例（允许）：`analyze` → `public_web` → `report` → `tag`（可同样挂在自定父壳下）。
 
 ### 社交链接分支
 
@@ -134,13 +141,19 @@ metadata:
 
 本阶段只做一件事：判断任务是否已有社交链接；若无，则**搜索**能否找到可靠社交主页。
 
-**仅允许：**
+**仅允许（搜索类）：**
 
-- `web_search`（及同义网页搜索工具，如 firecrawl 的 search）
-- **browser** 类工具（如 `browser_navigate` / `browser_snapshot` / `browser_click` 等本机已启用的浏览器工具）
+- 内置 `web_search`
+- Firecrawl MCP 搜索：`mcp__firecrawl__firecrawl_search`（或本机已注册的 firecrawl search 同义名）
+
+**通道切换（强制）：**
+
+- 内置 `web_search` 返回 `Payment Required` / 402 / Insufficient credits / 额度不足 → **立即**改用 `mcp__firecrawl__firecrawl_search`，阶段备注写「内置 web 额度不足，改走 firecrawl MCP」。
+- **禁止**因此改调 browser；**禁止**对同一内置通道连打多轮空额度请求。
 
 **明确禁止（analyze 阶段）：**
 
+- **一切 browser 工具**（`browser_exec` / `browser_*` / 远程调试 Chrome 等）
 - `terminal` / shell / `curl` / 自写爬虫脚本
 - `write_file` + 本地浏览器脚本绕道
 - maigret / twitter MCP 深采 / identity-mcp（这些留给后续阶段）
@@ -169,12 +182,12 @@ metadata:
 
 | phase | 允许 / 建议工具 |
 |-------|------------------|
-| `analyze` | **仅** `web_search` + **browser**；**禁止 terminal**；不做平台深采 |
-| `main_account` | **先平台 MCP**（X→twitter，YT→youtube，微博→weibo…）→ 失败再用 Apify → 再 firecrawl；短链可用 terminal `curl -sI -L` |
-| `maigret` | maigret MCP（Claimed 须抽验）；抽验可用 terminal |
-| `account_confirm` | 交叉互指；补采仍遵守 MCP→Apify→firecrawl；**建议**对每条认定结论调用 `xw_submit_display_records`（无工具结果时前端才有卡片） |
-| `public_web` | 普通网页用 firecrawl/browser；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP |
-| `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接 |
+| `analyze` | **仅** `web_search` 与/或 `mcp__firecrawl__firecrawl_search`；内置 402→立刻换 MCP；**禁止 browser / terminal**；不做平台深采 |
+| `main_account` | **先平台 MCP**（X→twitter，YT→youtube，微博→weibo…）→ 失败再用 Apify → 再 firecrawl；短链可用 terminal `curl -sI -L`；**禁止 browser** |
+| `maigret` | maigret MCP（Claimed 须抽验）；抽验可用 terminal；**禁止 browser** |
+| `account_confirm` | 交叉互指；补采仍遵守 MCP→Apify→firecrawl；**建议**对每条认定结论调用 `xw_submit_display_records`（无工具结果时前端才有卡片）；**禁止 browser** |
+| `public_web` | 普通网页用 `web_extract` / firecrawl scrape\|search；内置 extract 失败→同 URL 改 `firecrawl_scrape`；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP；**禁止 browser** |
+| `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接；**禁止 browser** |
 | `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
 | `tag` | 成报后 `xw_submit_tags`（覆盖受控维度）→ `xw_phase_done(tag)`；无新检索 |
 
@@ -223,9 +236,9 @@ metadata:
 ## 建议执行顺序
 
 ```
-- [ ] analyze（无链接则仅用 web_search/browser 搜；禁止 terminal；仍无则 skip_social）
+- [ ] analyze（无链接则仅用 web_search / firecrawl_search；内置 402→换 MCP；禁止 browser/terminal；仍无则 skip_social）
 - [ ] main_account / maigret / account_confirm（可省略或快速 phase_done）
-- [ ] public_web（必做）
+- [ ] public_web（必做；firecrawl/web_extract；禁止 browser）
 - [ ] posts（仅认定账号；可省略）
 - [ ] report：phase_done → 输出成报正文
 - [ ] tag：xw_submit_tags → phase_done(tag) → 结束
@@ -233,8 +246,9 @@ metadata:
 
 ## Verification Checklist
 
-- [ ] 已自主 `xw_submit_plan`（含 `tag`）；各步已 `xw_phase_done`；需要时已用 `xw_add_phase_steps` 拆子节点
-- [ ] `analyze` 未使用 `terminal`；搜社交仅用 `web_search` / browser
+- [ ] 已自主 `xw_submit_plan`（含 `tag`；推荐父壳+`parent_code` 细步）；各步已 `xw_phase_done`；需要时已用 `xw_add_phase_steps` 拆子节点
+- [ ] `analyze` 未使用 `terminal` / **browser**；搜社交仅用 `web_search` 与/或 firecrawl MCP search；内置额度不足已改 MCP 而非 browser
+- [ ] 全程未调用 `browser_*` / `browser_exec`
 - [ ] 有 MCP 的平台（X/YouTube/微博等）主页与发文已**优先 MCP**，未无故直接 firecrawl
 - [ ] MCP 失败时备注原因后再降级 Apify / firecrawl
 - [ ] 无社交时已搜索或已走 public_web 主路径

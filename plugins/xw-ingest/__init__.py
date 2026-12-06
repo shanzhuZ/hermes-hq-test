@@ -555,22 +555,41 @@ def register(ctx) -> None:
         schema={
             "name": "xw_submit_plan",
             "description": (
-                "业务粗进度：提交粗粒度执行计划并入库。"
+                "业务粗进度：提交执行计划并入库（模型自主规划，代码不预插节点）。"
                 "仅当任务已绑定 person-public-profile / account-intelligence-collect / "
                 "account-intelligence-expand / account-intelligence-verification 时可调用"
-                "（路由态须先 xw_set_skill）。必须传入 steps（由模型自主规划）；禁止 use_default。"
+                "（路由态须先 xw_set_skill）。必须传入 steps；禁止 use_default。"
+                "建议先写粗阶段父节点，细步用 parent_code 挂父，前端树才会套壳嵌套；"
+                "运行中再拆子步用 xw_add_phase_steps。"
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "steps": {
                         "type": "array",
-                        "description": "必填：自主规划的步骤列表",
+                        "description": (
+                            "必填：自主规划的步骤列表。"
+                            "可含父子：父节点不传 parent_code；子节点 parent_code=父的 phase_code。"
+                            "同一批 steps 里须先出现父再出现子（或父已在库中）。"
+                        ),
                         "items": {
                             "type": "object",
                             "properties": {
-                                "phase_code": {"type": "string"},
-                                "phase_name": {"type": "string"},
+                                "phase_code": {
+                                    "type": "string",
+                                    "description": "阶段码，任务内全局唯一",
+                                },
+                                "phase_name": {
+                                    "type": "string",
+                                    "description": "阶段中文名（树上展示）",
+                                },
+                                "parent_code": {
+                                    "type": "string",
+                                    "description": (
+                                        "可选：父阶段 phase_code。"
+                                        "有则挂到该父下形成嵌套；空/省略则为顶层节点。"
+                                    ),
+                                },
                                 "seq": {"type": "integer"},
                             },
                             "required": ["phase_code", "phase_name"],
@@ -585,7 +604,7 @@ def register(ctx) -> None:
             },
         },
         handler=_handle_submit_plan,
-        description="Submit person-public-profile coarse plan to MySQL",
+        description="Submit autonomous phase plan (optional parent_code nesting) to MySQL",
     )
 
     ctx.register_tool(

@@ -45,4 +45,13 @@ public interface ReportBatchExcelMapper {
     Map<String, Object> selectBatchById(@Param("batchId") String batchId);
 
     List<Map<String, Object>> selectPersonsByBatchId(@Param("batchId") String batchId);
+
+    /** Excel 批次总数（供 /api/dialogues/types 的 excel Tab）。 */
+    long countBatches();
+
+    List<Map<String, Object>> selectBatchesPage(@Param("offset") int offset,
+                                               @Param("limit") int limit);
+
+    /** 按多个 batchId 批量查人员（历史列表一次带出明细）。 */
+    List<Map<String, Object>> selectPersonsByBatchIds(@Param("batchIds") List<String> batchIds);
 }

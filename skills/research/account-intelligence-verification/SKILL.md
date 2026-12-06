@@ -41,23 +41,24 @@ metadata:
 
 ## 粗进度（必须先做 · 模型自主）
 
-1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。  
-2. 每完成一阶段 → `xw_phase_done`。  
-3. 多平台可用 `xw_add_phase_steps` 拆子节点。  
+1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。代码不预插节点。  
+2. **推荐父子嵌套**：粗阶段作父（不传 `parent_code`），细步带 `parent_code`；多平台再用 `xw_add_phase_steps(parent_code=...)` 拆子。  
+3. 每完成一阶段 → `xw_phase_done`（父下有未完成子节点时不可收口父）。  
 4. 核验结论建议 `xw_submit_display_records`（label-value）。  
 5. 先 `xw_phase_done(report)`，**再**单独一轮输出三节正文（本轮尽量**不要**再挂工具）。
 
-### 规划示例
+### 规划示例（推荐套壳）
 
 ```json
 {
   "steps": [
-    {"phase_code": "seed", "phase_name": "确认种子账号列表", "seq": 1},
-    {"phase_code": "profiles", "phase_name": "多种子主页采集", "seq": 2},
-    {"phase_code": "posts", "phase_name": "多种子近31天发文", "seq": 3},
-    {"phase_code": "streams", "phase_name": "文本流与头像图片流比对", "seq": 4},
-    {"phase_code": "match", "phase_name": "核验匹配结论", "seq": 5},
-    {"phase_code": "report", "phase_name": "三节核验报告", "seq": 6}
+    {"phase_code": "verify_flow", "phase_name": "核验采集与比对", "seq": 1},
+    {"phase_code": "seed", "phase_name": "确认种子账号列表", "parent_code": "verify_flow", "seq": 2},
+    {"phase_code": "profiles", "phase_name": "多种子主页采集", "parent_code": "verify_flow", "seq": 3},
+    {"phase_code": "posts", "phase_name": "多种子近31天发文", "parent_code": "verify_flow", "seq": 4},
+    {"phase_code": "streams", "phase_name": "文本流与头像图片流比对", "parent_code": "verify_flow", "seq": 5},
+    {"phase_code": "match", "phase_name": "核验匹配结论", "parent_code": "verify_flow", "seq": 6},
+    {"phase_code": "report", "phase_name": "三节核验报告", "seq": 7}
   ]
 }
 ```

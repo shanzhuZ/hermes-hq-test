@@ -41,23 +41,25 @@ metadata:
 
 ## 粗进度（必须先做 · 模型自主）
 
-1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。  
-2. 每完成一阶段 → `xw_phase_done`。  
-3. 多平台发文可用 `xw_add_phase_steps` 拆子节点。  
-4. 认定结论建议 `xw_submit_display_records`（label-value）。  
-5. 先 `xw_phase_done(report)`，**再**单独一轮输出三节正文（本轮尽量**不要**再挂工具，以免成报进不了 MySQL）。
+1. 立刻 `xw_submit_plan`，**必须传 `steps`**；禁止 `use_default`。代码不预插节点。  
+2. **推荐父子嵌套**：粗阶段作父（不传 `parent_code`），细步带 `parent_code`；运行中再用 `xw_add_phase_steps(parent_code=...)` 拆子。  
+3. 每完成一阶段 → `xw_phase_done`（父下有未完成子节点时不可收口父）。  
+4. 多平台发文可用 `xw_add_phase_steps` 拆子节点。  
+5. 认定结论建议 `xw_submit_display_records`（label-value）。  
+6. 先 `xw_phase_done(report)`，**再**单独一轮输出三节正文（本轮尽量**不要**再挂工具，以免成报进不了 MySQL）。
 
-### 规划示例（跨平台）
+### 规划示例（跨平台 · 推荐套壳）
 
 ```json
 {
   "steps": [
-    {"phase_code": "seed", "phase_name": "种子主页采集", "seq": 1},
-    {"phase_code": "maigret", "phase_name": "跨平台发现", "seq": 2},
-    {"phase_code": "profiles", "phase_name": "候选主页采集", "seq": 3},
-    {"phase_code": "account_confirm", "phase_name": "账号认定", "seq": 4},
-    {"phase_code": "posts", "phase_name": "可信账号发文", "seq": 5},
-    {"phase_code": "report", "phase_name": "三节采集报告", "seq": 6}
+    {"phase_code": "discovery", "phase_name": "发现与采集", "seq": 1},
+    {"phase_code": "seed", "phase_name": "种子主页采集", "parent_code": "discovery", "seq": 2},
+    {"phase_code": "maigret", "phase_name": "跨平台发现", "parent_code": "discovery", "seq": 3},
+    {"phase_code": "profiles", "phase_name": "候选主页采集", "parent_code": "discovery", "seq": 4},
+    {"phase_code": "account_confirm", "phase_name": "账号认定", "parent_code": "discovery", "seq": 5},
+    {"phase_code": "posts", "phase_name": "可信账号发文", "parent_code": "discovery", "seq": 6},
+    {"phase_code": "report", "phase_name": "三节采集报告", "seq": 7}
   ]
 }
 ```
