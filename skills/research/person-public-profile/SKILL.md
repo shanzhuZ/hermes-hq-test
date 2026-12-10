@@ -1,6 +1,6 @@
 ---
 name: person-public-profile
-description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), outputs Chinese final report (v3.1) via assistant message—no .md/.docx file—then xw_submit_tags for structured Q&A filters. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
+description: "RULES for person public-materials verification report. Core: model autonomously plans phases (xw_submit_plan), updates phase status (xw_phase_done), outputs Chinese final report (v3.1) via assistant message—no .md/.docx file—then xw_submit_tags(profile=test.json) into xw_tag_person_profile. Search social links if missing; if none found skip social pipeline to public_web. Triggers: 人物公开资料, 公开资料核查, 人物核查报告, person-public-profile."
 version: 1.3.3
 author: hermes-hq
 license: MIT
@@ -58,7 +58,7 @@ metadata:
 5. 每完成一阶段 → `xw_phase_done(phase_code=...)`；父节点下仍有未完成子节点时禁止收口父节点。  
 6. **运行中追加节点（可选）**：发现新平台账号、亲友线索等需要拆分子任务时，调用 `xw_add_phase_steps` 写入子节点（仅入库；**何时加、加什么由模型决定**）。  
 7. **撰写**：先单独 `xw_phase_done(report)`（**不夹带终稿**）；工具返回后再输出完整中文成报正文。  
-8. **成报后打标（必做，若计划含 `tag`）**：成报正文输出后，调用 `xw_submit_tags`（受控维度，见 tag-dimensions），再 `xw_phase_done(tag)`。  
+8. **成报后打标（必做，若计划含 `tag`）**：成报正文输出后，调用 `xw_submit_tags(profile=...)`（test.json 画像对象，见 tag-dimensions），再 `xw_phase_done(tag)`。  
    - 终稿后**仅允许**再调：`xw_submit_tags`、`xw_phase_done(tag)`（及为打标服务的 `tool_describe`）。  
    - 禁止速览/概论；打标完成后再结束。
 
@@ -66,8 +66,8 @@ metadata:
 
 ### 成报后打标（`tag` / `xw_submit_tags`）
 
-基于刚输出的成报与已采公开证据，对受控筛选维度打 `yes`/`no`/`unknown`（含 `confidence` + `evidence`）。  
-详情与完整维度表见 [references/tag-dimensions.md](references/tag-dimensions.md)。证据不足必须 `unknown`，禁止硬猜。
+基于刚输出的成报与已采公开证据，提交完整 `profile` 对象（字段对齐 test.json：数组字段 + `social_links` + `research_evidence`），写入 `xw_tag_person_profile`。  
+详情见 [references/tag-dimensions.md](references/tag-dimensions.md)。无依据填 `[]` / `""`，禁止硬猜。
 
 ### 运行中追加子节点（`xw_add_phase_steps`）
 
@@ -189,7 +189,7 @@ metadata:
 | `public_web` | 普通网页用 `web_extract` / firecrawl scrape\|search；内置 extract 失败→同 URL 改 `firecrawl_scrape`；可选 org-mcp / identity-mcp；碰到社媒 URL 仍优先 MCP；**禁止 browser** |
 | `posts` | 仅已认定账号；**发文同样 MCP 优先**（如 twitter 拉帖、youtube 视频列表）→ Apify → firecrawl；保留原文链接；**禁止 browser** |
 | `report` | 仅 `xw_phase_done(report)` → 输出成报正文 |
-| `tag` | 成报后 `xw_submit_tags`（覆盖受控维度）→ `xw_phase_done(tag)`；无新检索 |
+| `tag` | 成报后 `xw_submit_tags(profile=test.json形状)` → `xw_phase_done(tag)`；无新检索 |
 
 ### 前端展示入库（后台钩子为主）
 
@@ -231,7 +231,7 @@ metadata:
 7. 第六章：关注点 = 归纳 + 发文/公开表达作证（含链接）。  
 8. 成报只经助手消息 → MySQL（`answer_markdown` 字段存正文）；**禁止另存文件**；禁止管线元叙述。  
 9. 节点状态以 MySQL `xw_task_phase` 为准（`xw_submit_plan` / `xw_add_phase_steps` / `xw_phase_done`），不依赖其它本地 DB 流程表。  
-10. 成报后须 `xw_submit_tags` 写入 `xw_person_tag`（受控维度），再 `phase_done(tag)`。
+10. 成报后须 `xw_submit_tags(profile=...)` 写入 `xw_tag_person_profile`，再 `phase_done(tag)`。
 
 ## 建议执行顺序
 
@@ -253,6 +253,6 @@ metadata:
 - [ ] MCP 失败时备注原因后再降级 Apify / firecrawl
 - [ ] 无社交时已搜索或已走 public_web 主路径
 - [ ] 先 `phase_done(report)` 再成报；成报后仅 `xw_submit_tags` + `phase_done(tag)`
-- [ ] 标签覆盖受控维度；证据不足为 `unknown`
+- [ ] 已提交完整 profile（test.json 字段）；无依据为 `[]` / `""`
 - [ ] 成报符合 v3.1：标题、八章、七章三点、照片规则、缺源口径
-- [ ] 未另存 `.md` / `.docx`；节点进度在 MySQL `xw_task_phase`；标签在 `xw_person_tag`
+- [ ] 未另存 `.md` / `.docx`；节点进度在 MySQL `xw_task_phase`；画像标签在 `xw_tag_person_profile`

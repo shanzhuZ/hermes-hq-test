@@ -615,7 +615,7 @@ def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, An
     if code == "report":
         msg = (
             "报告阶段已完成：请先输出 v3.1 中文成报正文；"
-            "若计划含 tag，成报后再 xw_submit_tags + xw_phase_done(tag)"
+            "若计划含 tag，成报后再 xw_submit_tags(profile=test.json形状) + xw_phase_done(tag)"
         )
     return {
         "ok": True,
@@ -798,94 +798,125 @@ def has_open_tag_phase(task_id: str) -> bool:
     return bool(row)
 
 
-def list_person_tags(task_id: str) -> List[Dict[str, Any]]:
+def list_person_tags(task_id: str) -> Dict[str, Any]:
+    """返回该任务画像对象（test.json 形状）；无记录返回空模板。"""
+    from .tag_dimensions import empty_profile, profile_from_row
+
     if not task_id:
-        return []
-    return db.fetch_all(
+        return empty_profile()
+    row = db.fetch_one(
         """
-        SELECT id, task_id, dimension_code, value, confidence, evidence, source_url,
+        SELECT task_id, status, country_region, industry, work_skills,
+               education_experience, education_level, age_generation,
+               public_expression, personality_traits, social_interaction_style,
+               social_activity, interests, career_background, business_resources,
+               public_needs, business_intent, network_experience,
+               social_professional_level, social_links, research_evidence,
                created_at, updated_at
-        FROM xw_person_tag
+        FROM xw_tag_person_profile
         WHERE task_id=%s
-        ORDER BY dimension_code ASC, id ASC
+        LIMIT 1
         """,
         (task_id,),
     )
+    profile = profile_from_row(row)
+    if not profile:
+        return empty_profile()
+    return profile
 
 
-def submit_tags(task_id: str, tags: List[Dict[str, Any]]) -> Dict[str, Any]:
+def get_person_profile_row(task_id: str) -> Optional[Dict[str, Any]]:
+    """含 task_id / 时间字段的完整行（画像已解析为 Python 对象）。"""
+    from .tag_dimensions import profile_from_row
+
+    if not task_id:
+        return None
+    row = db.fetch_one(
+        """
+        SELECT id, task_id, status, country_region, industry, work_skills,
+               education_experience, education_level, age_generation,
+               public_expression, personality_traits, social_interaction_style,
+               social_activity, interests, career_background, business_resources,
+               public_needs, business_intent, network_experience,
+               social_professional_level, social_links, research_evidence,
+               created_at, updated_at
+        FROM xw_tag_person_profile
+        WHERE task_id=%s
+        LIMIT 1
+        """,
+        (task_id,),
+    )
+    if not row:
+        return None
+    profile = profile_from_row(row) or {}
+    return {
+        "task_id": row.get("task_id"),
+        "profile": profile,
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+    }
+
+
+def submit_tags(task_id: str, profile: Any = None, **_: Any) -> Dict[str, Any]:
     """
-    成报后结构化打标：受控维度 upsert 到 xw_person_tag。
-    仅入库；取值须 yes/no/unknown，证据不足用 unknown。
+    成报后人物画像打标：整份 upsert 到 xw_tag_person_profile。
+    profile 须符合 test.json 字段；无依据字段填 [] 或空串。
     """
-    from .tag_dimensions import TAG_CONFIDENCE, TAG_DIMENSIONS, TAG_VALUES, is_known_dimension
+    import json
+
+    from .tag_dimensions import ARRAY_FIELDS, normalize_profile
 
     if not task_id:
         raise ValueError("task_id 为空")
-    if not tags or not isinstance(tags, list):
-        raise ValueError("tags 为空")
 
-    upserted: List[str] = []
-    skipped: List[Dict[str, Any]] = []
-    for raw in tags:
-        if not isinstance(raw, dict):
-            continue
-        code = str(raw.get("dimension_code") or raw.get("code") or "").strip()
-        if not code:
-            continue
-        code = code[:64]
-        if not is_known_dimension(code):
-            skipped.append(
-                {
-                    "dimension_code": code,
-                    "reason": "unknown_dimension",
-                    "hint": "须使用受控维度码：" + ",".join(sorted(TAG_DIMENSIONS.keys())),
-                }
-            )
-            continue
-        value = str(raw.get("value") or "").strip().lower()
-        if value not in TAG_VALUES:
-            skipped.append(
-                {
-                    "dimension_code": code,
-                    "reason": "invalid_value",
-                    "hint": "value 须为 yes/no/unknown",
-                }
-            )
-            continue
-        conf = str(raw.get("confidence") or "low").strip().lower()
-        if conf not in TAG_CONFIDENCE:
-            conf = "low"
-        evidence = str(raw.get("evidence") or "").strip()[:1024] or None
-        source_url = str(raw.get("source_url") or raw.get("url") or "").strip()[:1024] or None
-        db.execute(
-            """
-            INSERT INTO xw_person_tag
-                (task_id, dimension_code, value, confidence, evidence, source_url)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE
-                value=VALUES(value),
-                confidence=VALUES(confidence),
-                evidence=VALUES(evidence),
-                source_url=VALUES(source_url),
-                updated_at=NOW()
-            """,
-            (task_id, code, value, conf, evidence, source_url),
-        )
-        upserted.append(code)
+    # 兼容旧调用：submit_tags(task_id, tags=list) → 报错提示改 profile
+    if isinstance(profile, list):
+        return {
+            "ok": False,
+            "error": "profile_required",
+            "hint": "已改为 test.json 画像对象：传入 profile={...}，不再使用 tags=[{dimension_code,value}]",
+        }
+
+    normalized, errors = normalize_profile(profile)
+    if errors or not normalized:
+        return {
+            "ok": False,
+            "error": "profile_invalid",
+            "errors": errors or ["profile_required"],
+            "hint": "字段与取值须对齐 test.json；固定选项见 tag_dimensions.ENUM_OPTIONS",
+        }
+
+    def _j(v: Any) -> str:
+        return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+    cols = list(ARRAY_FIELDS) + ["social_links", "research_evidence"]
+    placeholders = ", ".join(["%s"] * (1 + len(cols)))
+    col_sql = ", ".join(["task_id"] + cols)
+    update_sql = ", ".join([f"{c}=VALUES({c})" for c in cols] + ["updated_at=NOW()"])
+    values = [task_id] + [_j(normalized[c]) for c in cols]
+
+    db.execute(
+        f"""
+        INSERT INTO xw_tag_person_profile ({col_sql})
+        VALUES ({placeholders})
+        ON DUPLICATE KEY UPDATE {update_sql}
+        """,
+        tuple(values),
+    )
 
     logger.info(
-        "submit_tags task=%s upserted=%s skipped=%s",
+        "submit_tags task=%s profile_keys=%s confidence=%s",
         task_id,
-        upserted,
-        skipped,
+        list(normalized.keys()),
+        (normalized.get("research_evidence") or {}).get("confidence"),
     )
+    row = get_person_profile_row(task_id)
     return {
         "ok": True,
         "task_id": task_id,
-        "upserted": upserted,
-        "skipped": skipped,
-        "tags": list_person_tags(task_id),
+        "profile": (row or {}).get("profile") or normalized,
+        "created_at": (row or {}).get("created_at"),
+        "updated_at": (row or {}).get("updated_at"),
     }
 
 

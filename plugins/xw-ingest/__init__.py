@@ -450,25 +450,33 @@ def _handle_submit_tags(params: Dict[str, Any], **kwargs: Any) -> str:
         if not check.get("ok"):
             return json.dumps(check, ensure_ascii=False)
         task = check["task"]
-        tags = params.get("tags")
-        if isinstance(tags, str):
+        profile = params.get("profile")
+        if profile is None and isinstance(params, dict):
+            # 兼容：直接把 test.json 顶层字段摊在 params 上
+            from .tag_dimensions import ARRAY_FIELDS
+
+            keys = set(ARRAY_FIELDS) | {"social_links", "research_evidence"}
+            if keys.intersection(params.keys()):
+                profile = {k: params.get(k) for k in keys if k in params}
+        if isinstance(profile, str):
             try:
-                tags = json.loads(tags)
+                profile = json.loads(profile)
             except Exception:
-                tags = None
-        if not isinstance(tags, list) or not tags:
-            from .tag_dimensions import TAG_DIMENSIONS
+                profile = None
+        if not isinstance(profile, dict) or not profile:
+            from .tag_dimensions import dimensions_payload, empty_profile
 
             return json.dumps(
                 {
                     "ok": False,
-                    "error": "tags_required",
-                    "hint": "传入 tags=[{dimension_code,value,confidence?,evidence?,source_url?},...]",
-                    "dimension_codes": sorted(TAG_DIMENSIONS.keys()),
+                    "error": "profile_required",
+                    "hint": "传入 profile={...}，字段对齐 test.json；无依据填 [] 或空串",
+                    "empty_profile": empty_profile(),
+                    "fields": dimensions_payload(),
                 },
                 ensure_ascii=False,
             )
-        out = store.submit_tags(str(task["task_id"]), tags)
+        out = store.submit_tags(str(task["task_id"]), profile)
         return json.dumps(out, ensure_ascii=False, default=str)
     except Exception as e:
         logger.warning("xw_submit_tags failed: %s", e)
@@ -731,58 +739,38 @@ def register(ctx) -> None:
         description="Submit frontend display cards for judgment phases",
     )
 
-    from .tag_dimensions import TAG_DIMENSIONS
-
-    dim_list = ", ".join(sorted(TAG_DIMENSIONS.keys()))
     ctx.register_tool(
         name="xw_submit_tags",
         toolset="xw_ingest",
         schema={
             "name": "xw_submit_tags",
             "description": (
-                "成报后结构化打标：批量 upsert 到 MySQL xw_person_tag，供问答按筛选维度过滤。"
-                "须使用受控 dimension_code；value=yes/no/unknown；证据不足用 unknown，禁止硬猜。"
-                f"受控码：{dim_list}"
+                "成报后人物画像打标：整份 upsert 到 MySQL xw_tag_person_profile。"
+                "传入 profile 对象，字段对齐 test.json（status/country_region/industry/…/"
+                "social_links/research_evidence）。数组无依据填 []；社媒未认定填 \"\"；"
+                "禁止硬猜。固定选项见 Skill references/tag-dimensions.md。"
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "tags": {
-                        "type": "array",
-                        "description": "标签列表（建议覆盖全部受控维度）",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "dimension_code": {
-                                    "type": "string",
-                                    "description": "受控维度码",
-                                },
-                                "value": {
-                                    "type": "string",
-                                    "description": "yes / no / unknown",
-                                },
-                                "confidence": {
-                                    "type": "string",
-                                    "description": "high / medium / low",
-                                },
-                                "evidence": {
-                                    "type": "string",
-                                    "description": "成报摘录或公开依据；unknown 时可写「公开资料未见」",
-                                },
-                                "source_url": {
-                                    "type": "string",
-                                    "description": "可选来源 URL",
-                                },
-                            },
-                            "required": ["dimension_code", "value"],
-                        },
+                    "profile": {
+                        "type": "object",
+                        "description": (
+                            "人物画像对象（test.json 形状）。"
+                            "含 status、country_region、industry、work_skills、"
+                            "education_experience、education_level、age_generation、"
+                            "public_expression、personality_traits、social_interaction_style、"
+                            "social_activity、interests、career_background、business_resources、"
+                            "public_needs、business_intent、network_experience、"
+                            "social_professional_level、social_links、research_evidence。"
+                        ),
                     },
                 },
-                "required": ["tags"],
+                "required": ["profile"],
             },
         },
         handler=_handle_submit_tags,
-        description="Upsert structured person tags for Q&A filtering",
+        description="Upsert person profile tags (test.json) for Q&A filtering",
     )
 
     cfg = db._cfg()

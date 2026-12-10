@@ -83,10 +83,15 @@ public interface XwTaskMapper {
     Map<String, Object> selectLatestMessageByType(@Param("taskId") String taskId,
                                                  @Param("msgType") String msgType);
 
-    /** 人物写报标签（成报附属）；表不存在时由调用方吞异常。 */
+    /** 人物写报画像标签（成报附属，xw_tag_person_profile）；表不存在时由调用方吞异常。 */
+    Map<String, Object> selectPersonProfileByTaskId(@Param("taskId") String taskId);
+
+    /** @deprecated 旧 EAV 表；新任务请用 selectPersonProfileByTaskId */
     List<Map<String, Object>> selectPersonTagsByTaskId(@Param("taskId") String taskId);
 
     // ---------- 历史删除（按 taskId 清关联） ----------
+
+    int deletePersonProfileByTaskId(@Param("taskId") String taskId);
 
     int deletePersonTagsByTaskId(@Param("taskId") String taskId);
 

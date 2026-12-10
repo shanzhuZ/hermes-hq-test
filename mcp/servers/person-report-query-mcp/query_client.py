@@ -1,20 +1,24 @@
 # -*- coding: utf-8 -*-
-"""人物成报库查询：xw_person_tag + xw_chat_task.answer_markdown。"""
+"""人物成报库查询：xw_tag_person_profile + xw_chat_task.answer_markdown。"""
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Optional, Tuple
 
 from db import fetch_all, fetch_one
 from tag_dimensions import (
-    TAG_VALUES,
+    ARRAY_FIELDS,
+    CONFIDENCE_VALUES,
+    FILTERABLE_FIELDS,
     confidences_at_least,
     dimensions_payload,
-    is_known_dimension,
+    is_known_field,
 )
 
-# 写报 skill；可按需扩展
 DEFAULT_SKILLS = ("person-public-profile",)
+
+SOCIAL_KEYS = ("instagram", "facebook", "linkedin", "tiktok", "youtube", "x")
 
 
 def _clip(text: Any, n: int) -> str:
@@ -24,26 +28,73 @@ def _clip(text: Any, n: int) -> str:
     return s[: n - 1] + "…"
 
 
+def _parse_json(v: Any, default: Any) -> Any:
+    if v is None:
+        return default
+    if isinstance(v, (dict, list)):
+        return v
+    if isinstance(v, (bytes, bytearray)):
+        v = v.decode("utf-8", errors="replace")
+    if isinstance(v, str):
+        s = v.strip()
+        if not s:
+            return default
+        try:
+            return json.loads(s)
+        except Exception:
+            return default
+    return default
+
+
+def _row_to_profile(row: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for f in ARRAY_FIELDS:
+        val = _parse_json(row.get(f), [])
+        out[f] = val if isinstance(val, list) else []
+    links = _parse_json(row.get("social_links"), {})
+    if not isinstance(links, dict):
+        links = {}
+    out["social_links"] = {k: str(links.get(k) or "") for k in SOCIAL_KEYS}
+    ev = _parse_json(row.get("research_evidence"), {})
+    if not isinstance(ev, dict):
+        ev = {}
+    urls = ev.get("source_urls")
+    if not isinstance(urls, list):
+        urls = []
+    out["research_evidence"] = {
+        "source_urls": [str(u) for u in urls if u],
+        "last_verified": str(ev.get("last_verified") or ""),
+        "confidence": str(ev.get("confidence") or ""),
+    }
+    return out
+
+
 def _normalize_filters(filters: Any) -> Tuple[List[Dict[str, str]], Optional[str]]:
     if filters is None:
         return [], None
     if isinstance(filters, dict):
         filters = [filters]
     if not isinstance(filters, list):
-        return [], "filters 须为数组，如 [{dimension_code,value}]"
+        return [], "filters 须为数组，如 [{field,value}] 或 [{dimension_code,value}]"
     out: List[Dict[str, str]] = []
     for item in filters:
         if not isinstance(item, dict):
-            return [], "filters 每项须为对象 {dimension_code,value}"
-        code = str(item.get("dimension_code") or item.get("code") or "").strip()
-        value = str(item.get("value") or "yes").strip().lower()
+            return [], "filters 每项须为对象 {field,value}"
+        code = str(
+            item.get("field") or item.get("dimension_code") or item.get("code") or ""
+        ).strip()
+        value = str(item.get("value") or "").strip()
         if not code:
-            return [], "filters 缺少 dimension_code"
-        if not is_known_dimension(code):
-            return [], f"未知 dimension_code: {code}（请先 list_tag_dimensions）"
-        if value not in TAG_VALUES:
-            return [], f"value 须为 yes/no/unknown，收到: {value}"
-        out.append({"dimension_code": code, "value": value})
+            return [], "filters 缺少 field/dimension_code"
+        if not is_known_field(code) or code not in FILTERABLE_FIELDS:
+            return [], f"未知或不可筛字段: {code}（请先 list_tag_dimensions）"
+        if not value:
+            return [], f"{code} 缺少 value"
+        if code == "research_evidence.confidence":
+            value = value.lower()
+            if value not in CONFIDENCE_VALUES:
+                return [], "research_evidence.confidence 须为 high/medium/low"
+        out.append({"field": code, "value": value})
     return out, None
 
 
@@ -52,37 +103,40 @@ def list_dimensions() -> Dict[str, Any]:
         "ok": True,
         "count": len(dimensions_payload()),
         "dimensions": dimensions_payload(),
-        "values": sorted(TAG_VALUES),
-        "confidence": ["high", "medium", "low"],
-        "hint": "问答筛人优先 value=yes 且 confidence≥medium；证据不足写 unknown。",
+        "hint": (
+            "筛人传 filters=[{field,value}]，数组字段用 JSON 包含匹配；"
+            "例：[{field:'industry',value:'法律'}]。"
+            "可信度用 field=research_evidence.confidence。"
+        ),
     }
 
 
-def _load_tags_for_tasks(task_ids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+def _load_profiles_for_tasks(task_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     if not task_ids:
         return {}
     placeholders = ",".join(["%s"] * len(task_ids))
     rows = fetch_all(
         f"""
-        SELECT task_id, dimension_code, value, confidence, evidence, source_url
-        FROM xw_person_tag
+        SELECT task_id, status, country_region, industry, work_skills,
+               education_experience, education_level, age_generation,
+               public_expression, personality_traits, social_interaction_style,
+               social_activity, interests, career_background, business_resources,
+               public_needs, business_intent, network_experience,
+               social_professional_level, social_links, research_evidence,
+               created_at, updated_at
+        FROM xw_tag_person_profile
         WHERE task_id IN ({placeholders})
-        ORDER BY task_id ASC, dimension_code ASC
         """,
         tuple(task_ids),
     )
-    by_task: Dict[str, List[Dict[str, Any]]] = {}
+    by_task: Dict[str, Dict[str, Any]] = {}
     for r in rows:
         tid = str(r.get("task_id") or "")
-        by_task.setdefault(tid, []).append(
-            {
-                "dimension_code": r.get("dimension_code"),
-                "value": r.get("value"),
-                "confidence": r.get("confidence"),
-                "evidence": _clip(r.get("evidence"), 300),
-                "source_url": r.get("source_url"),
-            }
-        )
+        profile = _row_to_profile(r)
+        profile["task_id"] = tid
+        profile["created_at"] = str(r.get("created_at") or "")
+        profile["updated_at"] = str(r.get("updated_at") or "")
+        by_task[tid] = profile
     return by_task
 
 
@@ -95,8 +149,9 @@ def search_by_tags(
     limit: int = 20,
 ) -> Dict[str, Any]:
     """
-    按标签筛写报任务。
+    按画像字段筛写报任务。
     match=all：所有条件都满足（AND）；match=any：任一满足（OR）。
+    min_confidence：作用于 research_evidence.confidence（另有显式 confidence 条件时仍叠加）。
     """
     norms, err = _normalize_filters(filters)
     if err:
@@ -105,7 +160,7 @@ def search_by_tags(
         return {
             "ok": False,
             "error": "filters_required",
-            "hint": "至少传一个 {dimension_code,value}，可先 list_tag_dimensions",
+            "hint": "至少传一个 {field,value}，可先 list_tag_dimensions",
         }
 
     match_mode = (match or "all").strip().lower()
@@ -126,34 +181,45 @@ def search_by_tags(
         lim = 50
 
     skill = (skill_name or "person-public-profile").strip() or "person-public-profile"
-    conf_ph = ",".join(["%s"] * len(confs))
 
-    exists_sqls: List[str] = []
+    conds: List[str] = []
     params: List[Any] = []
+    has_explicit_conf = any(f["field"] == "research_evidence.confidence" for f in norms)
+
     for f in norms:
-        exists_sqls.append(
-            f"""
-            EXISTS (
-              SELECT 1 FROM xw_person_tag x
-              WHERE x.task_id = t.task_id
-                AND x.dimension_code = %s
-                AND x.value = %s
-                AND x.confidence IN ({conf_ph})
+        field = f["field"]
+        value = f["value"]
+        if field == "research_evidence.confidence":
+            conds.append(
+                "JSON_UNQUOTE(JSON_EXTRACT(p.research_evidence, '$.confidence')) = %s"
             )
-            """
+            params.append(value)
+        else:
+            # 数组字段：JSON_CONTAINS(col, '"value"')
+            conds.append(f"JSON_CONTAINS(p.`{field}`, %s)")
+            params.append(json.dumps(value, ensure_ascii=False))
+
+    if not has_explicit_conf and confs:
+        # 未填 confidence 的画像仍可被行业等字段命中；已填则须达到 min_confidence
+        conf_ph = ",".join(["%s"] * len(confs))
+        conds.append(
+            f"""(
+              JSON_UNQUOTE(JSON_EXTRACT(p.research_evidence, '$.confidence')) IN ({conf_ph})
+              OR IFNULL(JSON_UNQUOTE(JSON_EXTRACT(p.research_evidence, '$.confidence')), '') = ''
+            )"""
         )
-        params.extend([f["dimension_code"], f["value"]])
         params.extend(confs)
 
     joiner = " AND " if match_mode == "all" else " OR "
-    tag_clause = "(" + joiner.join(exists_sqls) + ")"
-
+    tag_clause = "(" + joiner.join(conds) + ")"
     status_clause = "AND t.status = 'done'" if only_done else ""
+
     sql = f"""
         SELECT t.task_id, t.session_id, t.skill_name, t.status,
                t.user_message, t.finished_at, t.created_at,
                CHAR_LENGTH(IFNULL(t.answer_markdown, '')) AS answer_len
         FROM xw_chat_task t
+        INNER JOIN xw_tag_person_profile p ON p.task_id = t.task_id
         WHERE t.skill_name = %s
           {status_clause}
           AND {tag_clause}
@@ -168,7 +234,7 @@ def search_by_tags(
         return {"ok": False, "error": "query_failed", "detail": str(exc)}
 
     task_ids = [str(r["task_id"]) for r in rows if r.get("task_id")]
-    tags_map = _load_tags_for_tasks(task_ids)
+    profiles = _load_profiles_for_tasks(task_ids)
 
     items: List[Dict[str, Any]] = []
     for r in rows:
@@ -182,7 +248,8 @@ def search_by_tags(
                 "user_message": _clip(r.get("user_message"), 200),
                 "answer_len": int(r.get("answer_len") or 0),
                 "finished_at": str(r.get("finished_at") or ""),
-                "tags": tags_map.get(tid, []),
+                "profile": profiles.get(tid, {}),
+                "tags": profiles.get(tid, {}),  # 兼容旧字段名
             }
         )
 
@@ -247,7 +314,9 @@ def get_person_report(
         "answer_full_len": len(str(answer)),
     }
     if include_tags:
-        out["tags"] = _load_tags_for_tasks([tid]).get(tid, [])
+        profile = _load_profiles_for_tasks([tid]).get(tid, {})
+        out["profile"] = profile
+        out["tags"] = profile
     return out
 
 
@@ -257,7 +326,7 @@ def search_by_keyword(
     only_done: bool = True,
     limit: int = 10,
 ) -> Dict[str, Any]:
-    """在 user_message / answer_markdown 中模糊搜（辅助，优先用标签检索）。"""
+    """在 user_message / answer_markdown 中模糊搜（辅助，优先用字段检索）。"""
     kw = (keyword or "").strip()
     if not kw:
         return {"ok": False, "error": "keyword_required"}
@@ -297,7 +366,7 @@ def search_by_keyword(
         return {"ok": False, "error": "query_failed", "detail": str(exc)}
 
     task_ids = [str(r["task_id"]) for r in rows if r.get("task_id")]
-    tags_map = _load_tags_for_tasks(task_ids)
+    profiles = _load_profiles_for_tasks(task_ids)
     items = []
     for r in rows:
         tid = str(r.get("task_id") or "")
@@ -309,7 +378,8 @@ def search_by_keyword(
                 "user_message": _clip(r.get("user_message"), 200),
                 "answer_len": int(r.get("answer_len") or 0),
                 "finished_at": str(r.get("finished_at") or ""),
-                "tags": tags_map.get(tid, []),
+                "profile": profiles.get(tid, {}),
+                "tags": profiles.get(tid, {}),
             }
         )
     return {

@@ -1,43 +1,98 @@
 # -*- coding: utf-8 -*-
-"""成报结构化标签受控维度（与 plugins/xw-ingest/tag_dimensions.py 对齐）。"""
+"""人物画像字段（与 plugins/xw-ingest/tag_dimensions.py / test.json 对齐）。"""
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Any, Dict, List, Tuple
 
-TAG_DIMENSIONS: Dict[str, str] = {
-    "ethnicity_foreign_non_chinese": "主体民族：外籍非华人",
-    "personality_extrovert": "性格外向（多平台自拍/日常/活动；爱好如徒步、唱歌等）",
-    "platform_consulting_trade_law_media": "自带平台：咨询/贸易/律所/媒体等或自雇于此类",
-    "motive_political": "动机明确·zz：公开反体制/反建制，或少数族裔、性少数等公开身份相关动机线索",
-    "motive_economic": "动机明确·经济：公开可检索资产/公司收入线索，或涉赌/借贷等公开信息",
-    "motive_emotional": "动机明确·情感：公开婚恋状态异常（离异/单亲等）或交友相关公开线索",
-    "link_a_social_or_travel_or_edu": "涉A链路总括：社交圈/出行/学历任一涉A公开线索",
-    "link_a_travel_5y": "涉A：近5年赴A行程（公开可见）",
-    "link_a_edu_sais": "涉A学历：Johns Hopkins SAIS",
-    "link_a_edu_kennedy": "涉A学历：Harvard Kennedy School",
-    "link_a_edu_gwu": "涉A学历：George Washington University",
-    "link_a_edu_american": "涉A学历：American University",
-    "status_high": "层次较高：学历/职业社会地位/收入偏高",
-    "age_80s": "年纪较轻：80后（公开出生年可判）",
+ARRAY_FIELDS: Tuple[str, ...] = (
+    "status",
+    "country_region",
+    "industry",
+    "work_skills",
+    "education_experience",
+    "education_level",
+    "age_generation",
+    "public_expression",
+    "personality_traits",
+    "social_interaction_style",
+    "social_activity",
+    "interests",
+    "career_background",
+    "business_resources",
+    "public_needs",
+    "business_intent",
+    "network_experience",
+    "social_professional_level",
+)
+
+ENUM_OPTIONS: Dict[str, Tuple[str, ...]] = {
+    "status": ("活跃", "低活跃", "不活跃", "未知"),
+    "education_level": ("高中及以下", "大专", "本科", "硕士", "博士", "未知"),
+    "public_expression": ("积极正面", "中立客观", "批评性", "未知"),
+    "social_activity": ("高", "中", "低", "未知"),
 }
 
-TAG_VALUES = frozenset({"yes", "no", "unknown"})
+FIELD_DESCRIPTIONS: Dict[str, str] = {
+    "status": "人物状态：活跃/低活跃/不活跃/未知",
+    "country_region": "国家/地区",
+    "industry": "所属行业",
+    "work_skills": "工作技能",
+    "education_experience": "教育经历",
+    "education_level": "教育程度",
+    "age_generation": "年龄及出生年代",
+    "public_expression": "对华公开表达特征",
+    "personality_traits": "性格特征",
+    "social_interaction_style": "社交互动风格",
+    "social_activity": "社交活跃度：高/中/低/未知",
+    "interests": "兴趣爱好",
+    "career_background": "职业背景",
+    "business_resources": "商业资源",
+    "public_needs": "公开需求",
+    "business_intent": "商业合作意向",
+    "network_experience": "A链路及关联经历",
+    "social_professional_level": "社会及职业层级",
+    "social_links": "社交平台链接",
+    "research_evidence": "调研证据",
+    "research_evidence.confidence": "资料可信度 high/medium/low",
+}
+
+# 可用于 JSON_CONTAINS 筛人的字段
+FILTERABLE_FIELDS = frozenset(ARRAY_FIELDS) | {"research_evidence.confidence"}
+
 CONFIDENCE_RANK = {"high": 3, "medium": 2, "low": 1}
+CONFIDENCE_VALUES = frozenset({"high", "medium", "low"})
 
 
-def is_known_dimension(code: str) -> bool:
-    return (code or "").strip() in TAG_DIMENSIONS
+def is_known_field(code: str) -> bool:
+    c = (code or "").strip()
+    return c in FILTERABLE_FIELDS or c in FIELD_DESCRIPTIONS
 
 
 def confidences_at_least(min_confidence: str) -> List[str]:
-    """min_confidence=medium → ['high','medium']。"""
     floor = CONFIDENCE_RANK.get((min_confidence or "medium").strip().lower(), 2)
     return [k for k, v in CONFIDENCE_RANK.items() if v >= floor]
 
 
-def dimensions_payload() -> List[Dict[str, str]]:
-    return [
-        {"dimension_code": code, "label": label}
-        for code, label in TAG_DIMENSIONS.items()
-    ]
+def dimensions_payload() -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for code in ARRAY_FIELDS:
+        item: Dict[str, Any] = {
+            "field": code,
+            "dimension_code": code,  # 兼容旧参数名
+            "label": FIELD_DESCRIPTIONS.get(code, ""),
+            "type": "string[]",
+        }
+        if code in ENUM_OPTIONS:
+            item["enum"] = list(ENUM_OPTIONS[code])
+        out.append(item)
+    out.append(
+        {
+            "field": "research_evidence.confidence",
+            "dimension_code": "research_evidence.confidence",
+            "label": FIELD_DESCRIPTIONS["research_evidence.confidence"],
+            "type": "string",
+            "enum": sorted(CONFIDENCE_VALUES),
+        }
+    )
+    return out

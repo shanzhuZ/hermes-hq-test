@@ -323,6 +323,7 @@ public class HistoryQueryService {
 
     private Map<String, Object> deleteTaskRelatedDataInternal(String tid) {
         Map<String, Object> deleted = new LinkedHashMap<String, Object>();
+        deleted.put("personProfile", Integer.valueOf(safeDelete("personProfile", tid)));
         deleted.put("personTags", Integer.valueOf(safeDelete("personTags", tid)));
         deleted.put("taskHits", Integer.valueOf(safeDelete("taskHits", tid)));
         deleted.put("ingestEvents", Integer.valueOf(safeDelete("ingestEvents", tid)));
@@ -346,6 +347,7 @@ public class HistoryQueryService {
 
     private static Map<String, Object> newEmptyDeletedCounts() {
         Map<String, Object> deleted = new LinkedHashMap<String, Object>();
+        deleted.put("personProfile", Integer.valueOf(0));
         deleted.put("personTags", Integer.valueOf(0));
         deleted.put("taskHits", Integer.valueOf(0));
         deleted.put("ingestEvents", Integer.valueOf(0));
@@ -395,6 +397,9 @@ public class HistoryQueryService {
 
     private int safeDelete(String kind, String taskId) {
         try {
+            if ("personProfile".equals(kind)) {
+                return xwTaskMapper.deletePersonProfileByTaskId(taskId);
+            }
             if ("personTags".equals(kind)) {
                 return xwTaskMapper.deletePersonTagsByTaskId(taskId);
             }

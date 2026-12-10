@@ -1,11 +1,12 @@
 package com.hermeshq.task.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hermeshq.task.mapper.XwTaskMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,10 +15,38 @@ import java.util.Map;
  * 单独查询成报全文（对齐 xa {@code GET /api/tasks/{taskId}/final-answer}）。
  * <p>
  * 优先级：cancelled &gt; answer_markdown（summary）&gt; user_input &gt; pending。
- * 数据源：{@code xw_chat_task.answer_markdown} / status；可选 {@code xw_chat_message}、{@code xw_person_tag}。
+ * 数据源：{@code xw_chat_task.answer_markdown} / status；可选 {@code xw_chat_message}、
+ * {@code xw_tag_person_profile}。
  */
 @Service
 public class TaskFinalAnswerQueryService {
+
+    private static final String[] ARRAY_FIELDS = new String[]{
+            "status",
+            "country_region",
+            "industry",
+            "work_skills",
+            "education_experience",
+            "education_level",
+            "age_generation",
+            "public_expression",
+            "personality_traits",
+            "social_interaction_style",
+            "social_activity",
+            "interests",
+            "career_background",
+            "business_resources",
+            "public_needs",
+            "business_intent",
+            "network_experience",
+            "social_professional_level"
+    };
+
+    private static final String[] SOCIAL_KEYS = new String[]{
+            "instagram", "facebook", "linkedin", "tiktok", "youtube", "x"
+    };
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired
     private XwTaskMapper xwTaskMapper;
@@ -52,7 +81,7 @@ public class TaskFinalAnswerQueryService {
             Map<String, Object> out = base(tid, "cancelled", "cancelled", content, task.get("finished_at"));
             out.put("ready", Boolean.TRUE);
             out.put("message", "用户已结束任务");
-            out.put("reportTags", Collections.emptyList());
+            out.put("reportTags", emptyProfile());
             return out;
         }
 
@@ -81,7 +110,7 @@ public class TaskFinalAnswerQueryService {
             Map<String, Object> out = base(tid, "user_input", "user_input", userMessage, task.get("created_at"));
             out.put("ready", Boolean.TRUE);
             out.put("message", "尚无终稿，当前为用户提问");
-            out.put("reportTags", Collections.emptyList());
+            out.put("reportTags", emptyProfile());
             return out;
         }
 
@@ -92,33 +121,141 @@ public class TaskFinalAnswerQueryService {
         pending.put("msgType", null);
         pending.put("content", null);
         pending.put("createdAt", null);
-        pending.put("reportTags", Collections.emptyList());
+        pending.put("reportTags", emptyProfile());
         pending.put("ready", Boolean.FALSE);
         pending.put("message", "模型终稿尚未入库，请继续轮询 tree 或稍后再试");
         return pending;
     }
 
-    private List<Map<String, Object>> loadReportTags(String taskId) {
+    /**
+     * 返回 test.json 形状的画像对象；无数据时返回空模板。
+     */
+    private Map<String, Object> loadReportTags(String taskId) {
         try {
-            List<Map<String, Object>> rows = xwTaskMapper.selectPersonTagsByTaskId(taskId);
-            if (rows == null || rows.isEmpty()) {
-                return Collections.emptyList();
+            Map<String, Object> row = xwTaskMapper.selectPersonProfileByTaskId(taskId);
+            if (row == null || row.isEmpty()) {
+                return emptyProfile();
             }
-            List<Map<String, Object>> tags = new ArrayList<Map<String, Object>>();
-            for (Map<String, Object> row : rows) {
-                Map<String, Object> t = new LinkedHashMap<String, Object>();
-                t.put("dimensionCode", row.get("dimension_code"));
-                t.put("value", row.get("value"));
-                t.put("confidence", row.get("confidence"));
-                t.put("evidence", row.get("evidence"));
-                t.put("sourceUrl", row.get("source_url"));
-                tags.add(t);
+            Map<String, Object> profile = new LinkedHashMap<String, Object>();
+            for (String field : ARRAY_FIELDS) {
+                profile.put(field, parseJsonList(row.get(field)));
             }
-            return tags;
+            profile.put("social_links", parseSocialLinks(row.get("social_links")));
+            profile.put("research_evidence", parseResearchEvidence(row.get("research_evidence")));
+            // 附带任务与时间，便于前端对账
+            profile.put("taskId", row.get("task_id"));
+            profile.put("createdAt", ApiTimeCompat.format(row.get("created_at")));
+            profile.put("updatedAt", ApiTimeCompat.format(row.get("updated_at")));
+            return profile;
         } catch (Exception e) {
             // 表不存在或未建时不影响成报正文
-            return Collections.emptyList();
+            return emptyProfile();
         }
+    }
+
+    private static Map<String, Object> emptyProfile() {
+        Map<String, Object> profile = new LinkedHashMap<String, Object>();
+        for (String field : ARRAY_FIELDS) {
+            profile.put(field, new ArrayList<String>());
+        }
+        Map<String, String> links = new LinkedHashMap<String, String>();
+        for (String k : SOCIAL_KEYS) {
+            links.put(k, "");
+        }
+        profile.put("social_links", links);
+        Map<String, Object> evidence = new LinkedHashMap<String, Object>();
+        evidence.put("source_urls", new ArrayList<String>());
+        evidence.put("last_verified", "");
+        evidence.put("confidence", "");
+        profile.put("research_evidence", evidence);
+        return profile;
+    }
+
+    private static List<String> parseJsonList(Object raw) {
+        Object parsed = parseJson(raw);
+        if (parsed instanceof List) {
+            List<?> list = (List<?>) parsed;
+            List<String> out = new ArrayList<String>();
+            for (Object item : list) {
+                if (item == null) {
+                    continue;
+                }
+                String s = String.valueOf(item).trim();
+                if (!s.isEmpty()) {
+                    out.add(s);
+                }
+            }
+            return out;
+        }
+        return new ArrayList<String>();
+    }
+
+    private static Map<String, String> parseSocialLinks(Object raw) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (String k : SOCIAL_KEYS) {
+            out.put(k, "");
+        }
+        Object parsed = parseJson(raw);
+        if (!(parsed instanceof Map)) {
+            return out;
+        }
+        Map<?, ?> map = (Map<?, ?>) parsed;
+        for (String k : SOCIAL_KEYS) {
+            Object v = map.get(k);
+            out.put(k, v == null ? "" : String.valueOf(v).trim());
+        }
+        return out;
+    }
+
+    private static Map<String, Object> parseResearchEvidence(Object raw) {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("source_urls", new ArrayList<String>());
+        out.put("last_verified", "");
+        out.put("confidence", "");
+        Object parsed = parseJson(raw);
+        if (!(parsed instanceof Map)) {
+            return out;
+        }
+        Map<?, ?> map = (Map<?, ?>) parsed;
+        out.put("source_urls", parseJsonList(map.get("source_urls")));
+        Object lv = map.get("last_verified");
+        out.put("last_verified", lv == null ? "" : String.valueOf(lv).trim());
+        Object conf = map.get("confidence");
+        out.put("confidence", conf == null ? "" : String.valueOf(conf).trim());
+        return out;
+    }
+
+    private static Object parseJson(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Map || raw instanceof List) {
+            return raw;
+        }
+        if (raw instanceof byte[]) {
+            try {
+                raw = new String((byte[]) raw, "UTF-8");
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        try {
+            if (s.startsWith("[")) {
+                return JSON.readValue(s, new TypeReference<List<Object>>() {
+                });
+            }
+            if (s.startsWith("{")) {
+                return JSON.readValue(s, new TypeReference<Map<String, Object>>() {
+                });
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
     }
 
     private static Map<String, Object> base(

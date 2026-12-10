@@ -1,12 +1,12 @@
 model:
-  # 主模型：ModelGo Gemini 3.7 Flash（OpenAI 兼容）
-  default: gemini-3.7-flash
-  provider: custom:modelgo
-  base_url: https://api.modelgo.ai/v1
-  # DeepSeek V4（官方）— 需要时取消注释切回
-  # default: deepseek-v4-flash
-  # provider: deepseek
-  # base_url: https://api.deepseek.com
+  # 主模型：DeepSeek V4 Flash（官方）
+  default: deepseek-v4-flash
+  provider: deepseek
+  base_url: https://api.deepseek.com
+  # ModelGo Gemini（备用）
+  # default: gemini-3.7-flash
+  # provider: custom:modelgo
+  # base_url: https://api.modelgo.ai/v1
   # 备用：大数据自建 DeepSeek（内网直连，见下方 providers.dsv4-dspark）
   #   default: dsv4-dspark
   #   provider: custom:dsv4-dspark

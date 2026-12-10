@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-人物成报库查询 MCP：按 xw_person_tag 筛人 + 读成报正文。
+人物成报库查询 MCP：按 xw_tag_person_profile 筛人 + 读成报正文。
 供问答 Agent 检索本库写报结果，禁止臆造。
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastmcp import FastMCP
 
@@ -17,10 +17,10 @@ mcp = FastMCP("Person Report Query MCP")
 
 @mcp.tool()
 def list_tag_dimensions() -> dict:
-    """列出成报结构化标签的受控维度码（问答筛选用）。
+    """列出人物画像可筛字段（对齐 test.json）。
 
-    返回 dimension_code、中文说明，以及合法 value（yes/no/unknown）与 confidence。
-    调用 search_persons_by_tags 前应先确认维度码。
+    返回 field、中文说明、固定枚举（若有）。
+    调用 search_persons_by_tags 前应先确认字段名。
     """
     return query_client.list_dimensions()
 
@@ -34,22 +34,22 @@ def search_persons_by_tags(
     only_done: bool = True,
     limit: int = 20,
 ) -> dict:
-    """按人物成报标签筛选写报任务（读 xw_person_tag + xw_chat_task）。
+    """按人物画像字段筛选写报任务（读 xw_tag_person_profile + xw_chat_task）。
 
-    【01/写报问答主检索】用于「外向的人」「涉A学历」「层次较高」等条件筛人。
+    【写报问答主检索】用于「法律行业」「80后」「澳门」等条件筛人。
 
     Args:
-        filters: 条件列表，每项 {dimension_code, value}。
-                 value 默认建议 yes；例：
-                 [{"dimension_code":"personality_extrovert","value":"yes"}]
+        filters: 条件列表，每项 {field, value}（亦兼容 dimension_code）。
+                 例：[{"field":"industry","value":"法律"}]
+                 可信度：[{"field":"research_evidence.confidence","value":"high"}]
         match: all=同时满足全部条件（AND）；any=满足任一（OR）。默认 all。
-        min_confidence: 最低置信度 high/medium/low，默认 medium（含 high）。
+        min_confidence: 对已填 research_evidence.confidence 的最低要求；空置信度仍可命中。
         skill_name: 默认 person-public-profile（写报）。
         only_done: 仅已完成成报任务，默认 true。
         limit: 返回条数上限，默认 20，最大 50。
 
     Returns:
-        ok, count, items[{task_id,user_message,tags,answer_len,...}]。
+        ok, count, items[{task_id,user_message,profile,answer_len,...}]。
         下一步用 get_person_report(task_id) 取成报正文。
     """
     return query_client.search_by_tags(
@@ -68,15 +68,15 @@ def get_person_report(
     max_chars: int = 4000,
     include_tags: bool = True,
 ) -> dict:
-    """按 task_id 读取人物写报成报正文与标签。
+    """按 task_id 读取人物写报成报正文与画像标签。
 
     Args:
         task_id: search_persons_by_tags 返回的 task_id。
         max_chars: 成报正文最大字符数，默认 4000。
-        include_tags: 是否附带该任务全部 xw_person_tag，默认 true。
+        include_tags: 是否附带 xw_tag_person_profile 画像，默认 true。
 
     Returns:
-        answer_markdown（可能截断）、tags、user_message、status 等。
+        answer_markdown（可能截断）、profile、user_message、status 等。
     """
     return query_client.get_person_report(
         task_id=task_id,
@@ -99,7 +99,7 @@ def search_reports_by_keyword(
     Args:
         keyword: 关键词（≤100 字）。
         skill_name: 默认 person-public-profile。
-        only_done: 仅已完成任务。
+        only_done: 仅已完成，默认 true。
         limit: 默认 10，最大 30。
     """
     return query_client.search_by_keyword(
