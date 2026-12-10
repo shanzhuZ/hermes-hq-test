@@ -37,7 +37,7 @@ mvn spring-boot:run
 | POST | `/api/tasks/{taskId}/end` | **停止任务** → cancelled |
 | GET | `/api/history/tasks` | **历史列表**（page/pageSize/taskType/status；字段对齐 xa） |
 | GET | `/api/history/tasks/{taskId}` | 历史详情（含 `report`=final-answer 与 phases） |
-| DELETE | `/api/history/tasks/{taskId}` | **删除历史任务**（对齐 xa；清 MySQL 关联） |
+| DELETE | `/api/history/tasks/{taskId}` | **删除历史任务 / Excel 批次**（进行中先停再删；batchId 整批清） |
 | POST | `/api/qa/sessions` | **新建对话**（向 Hermes 申请 session） |
 | POST | `/api/qa/chat` | **唯一问答接口**（SSE 多轮流式；必填 sessionId） |
 | GET | `/api/qa/sessions/{sessionId}` | **会话详情**（按 sessionId，含多轮 turns） |
@@ -116,8 +116,9 @@ curl -s -X POST http://127.0.0.1:4378/api/tasks/{taskId}/end
 curl -s "http://127.0.0.1:4378/api/history/tasks?page=1&pageSize=20&taskType=report&status=completed"
 curl -s "http://127.0.0.1:4378/api/history/tasks/{taskId}"   # 含 report 全文
 curl -s -X DELETE "http://127.0.0.1:4378/api/history/tasks/{taskId}"
-# → { ok, taskId, deleted:{...}, videoFilesDeleted:false }
-# pending 不可删 → 409 task_status_not_deletable
+# → { ok, taskId, kind:task|excel, stopped, deleted:{...}, videoFilesDeleted:false }
+# 普通任务 / Excel batchId 均可；pending/running 会先停止再删
+# Excel：DELETE /api/history/tasks/{batchId} → 停批内全部进行中子任务并删批次+人员+子任务
 ```
 
 ### 问答（多轮 + 流式）

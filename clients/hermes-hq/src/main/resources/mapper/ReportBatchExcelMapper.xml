@@ -99,4 +99,14 @@
         ORDER BY id ASC
     </select>
 
+    <delete id="deletePersonsByBatchId">
+        DELETE FROM report_batch_excel_persons
+        WHERE batch_id = #{batchId}
+    </delete>
+
+    <delete id="deleteBatchById">
+        DELETE FROM report_batch_excel
+        WHERE batch_id = #{batchId}
+    </delete>
+
 </mapper>

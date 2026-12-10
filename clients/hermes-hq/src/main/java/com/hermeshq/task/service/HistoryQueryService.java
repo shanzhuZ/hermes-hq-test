@@ -1,10 +1,12 @@
 package com.hermeshq.task.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hermeshq.batch.mapper.ReportBatchExcelMapper;
 import com.hermeshq.task.mapper.XwTaskMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,8 @@ import java.util.Map;
 
 /**
  * 任务历史列表 / 详情 / 删除（按 xw_chat_task 维度；字段对齐 hermes-xa）。
+ * <p>
+ * 删除：支持普通 taskId 与 Excel 批次 batchId；pending/running 先停止再删。
  */
 @Service
 public class HistoryQueryService {
@@ -32,6 +36,17 @@ public class HistoryQueryService {
 
     @Autowired
     private TaskFinalAnswerQueryService taskFinalAnswerQueryService;
+
+    @Autowired
+    private TaskEndService taskEndService;
+
+    @Autowired
+    private ReportBatchExcelMapper reportBatchExcelMapper;
+
+    /** 代理自引用，保证内部调用仍走 @Transactional */
+    @Autowired
+    @Lazy
+    private HistoryQueryService self;
 
     public Map<String, Object> listTasks(int page, int pageSize, String skillName, String status) {
         return listTasks(page, pageSize, skillName, status, null);
@@ -153,25 +168,160 @@ public class HistoryQueryService {
     }
 
     /**
-     * 删除历史任务及其 MySQL 关联数据（对齐 xa DELETE /api/history/tasks/{taskId}）。
-     * 允许状态：completed(done) / failed / running / cancelled；pending 返回 409。
+     * 删除历史任务 / Excel 批次及其 MySQL 关联数据。
+     * <ul>
+     *   <li>path 为 Excel {@code batchId}：停止该批全部进行中子任务后，删子任务 + 批次表</li>
+     *   <li>path 为普通 {@code taskId}：进行中则先停止，再删关联数据（各类 skill 均可）</li>
+     * </ul>
      */
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> deleteHistoryTask(String taskId) {
         if (taskId == null || taskId.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "taskId_required");
         }
-        String tid = taskId.trim();
-        Map<String, Object> task = xwTaskMapper.selectTaskById(tid);
+        String id = taskId.trim();
+
+        Map<String, Object> batch = null;
+        try {
+            batch = reportBatchExcelMapper.selectBatchById(id);
+        } catch (Exception e) {
+            log.warn("查 Excel 批次失败 id={}: {}", id, e.toString());
+        }
+        if (batch != null && !batch.isEmpty()) {
+            return deleteExcelBatch(id, batch);
+        }
+
+        Map<String, Object> task = xwTaskMapper.selectTaskById(id);
         if (task == null || task.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "task_not_found");
         }
 
-        String apiStatus = ApiStatusCompat.toApiStatus(stringVal(task.get("status")));
-        if (!isDeletableHistoryStatus(apiStatus)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "task_status_not_deletable");
+        boolean stopped = stopIfActive(id, task);
+        Map<String, Object> deleted = self.deleteTaskRelatedData(id);
+
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("ok", Boolean.TRUE);
+        body.put("taskId", id);
+        body.put("kind", "task");
+        body.put("stopped", Boolean.valueOf(stopped));
+        body.put("deleted", deleted);
+        // 本系统未接本地 video_bytes 目录删除，与 xa 字段对齐固定 false
+        body.put("videoFilesDeleted", Boolean.FALSE);
+        return body;
+    }
+
+    /**
+     * 按 Excel 唯一 batchId：先停批内全部 pending/running 子任务，再删子任务与批次行。
+     */
+    private Map<String, Object> deleteExcelBatch(String batchId, Map<String, Object> batchRow) {
+        List<Map<String, Object>> persons;
+        try {
+            persons = reportBatchExcelMapper.selectPersonsByBatchId(batchId);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "excel_batch_persons_query_failed: " + e.getMessage());
+        }
+        if (persons == null) {
+            persons = new ArrayList<Map<String, Object>>();
         }
 
+        List<String> childTaskIds = new ArrayList<String>();
+        List<String> stoppedTaskIds = new ArrayList<String>();
+        for (Map<String, Object> pr : persons) {
+            if (pr == null) {
+                continue;
+            }
+            String childTid = stringVal(firstVal(pr, "task_id", "taskId")).trim();
+            if (childTid.isEmpty() || childTaskIds.contains(childTid)) {
+                continue;
+            }
+            childTaskIds.add(childTid);
+            Map<String, Object> childTask = xwTaskMapper.selectTaskById(childTid);
+            if (childTask == null || childTask.isEmpty()) {
+                continue;
+            }
+            if (stopIfActive(childTid, childTask)) {
+                stoppedTaskIds.add(childTid);
+            }
+        }
+
+        Map<String, Object> tasksDeleted = self.deleteExcelBatchData(batchId, childTaskIds);
+
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("ok", Boolean.TRUE);
+        body.put("taskId", batchId);
+        body.put("batchId", batchId);
+        body.put("kind", "excel");
+        body.put("fileName", firstVal(batchRow, "file_name", "fileName"));
+        body.put("stopped", Boolean.valueOf(!stoppedTaskIds.isEmpty()));
+        body.put("stoppedTaskIds", stoppedTaskIds);
+        body.put("childTaskIds", childTaskIds);
+        body.put("deleted", tasksDeleted);
+        body.put("videoFilesDeleted", Boolean.FALSE);
+        return body;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deleteExcelBatchData(String batchId, List<String> childTaskIds) {
+        Map<String, Object> agg = newEmptyDeletedCounts();
+        int taskRows = 0;
+        if (childTaskIds != null) {
+            for (String tid : childTaskIds) {
+                if (tid == null || tid.trim().isEmpty()) {
+                    continue;
+                }
+                // 已在外层事务中，直接删子表（勿再走代理嵌套）
+                Map<String, Object> one = deleteTaskRelatedDataInternal(tid.trim());
+                mergeDeletedCounts(agg, one);
+                Object t = one.get("task");
+                if (t instanceof Number) {
+                    taskRows += ((Number) t).intValue();
+                }
+            }
+        }
+        int persons = 0;
+        int batch = 0;
+        try {
+            persons = reportBatchExcelMapper.deletePersonsByBatchId(batchId);
+        } catch (Exception e) {
+            log.warn("删除 Excel 人员明细失败 batchId={}: {}", batchId, e.toString());
+        }
+        try {
+            batch = reportBatchExcelMapper.deleteBatchById(batchId);
+        } catch (Exception e) {
+            log.warn("删除 Excel 批次失败 batchId={}: {}", batchId, e.toString());
+        }
+        agg.put("excelPersons", Integer.valueOf(persons));
+        agg.put("excelBatch", Integer.valueOf(batch));
+        agg.put("task", Integer.valueOf(taskRows));
+        return agg;
+    }
+
+    /**
+     * pending/running 先走停止接口；已终态则跳过。停止失败（竞态）不阻断删除。
+     */
+    private boolean stopIfActive(String taskId, Map<String, Object> taskRow) {
+        String dbStatus = stringVal(taskRow.get("status")).trim().toLowerCase(Locale.ROOT);
+        if (!"pending".equals(dbStatus) && !"running".equals(dbStatus)) {
+            return false;
+        }
+        try {
+            taskEndService.endTask(taskId);
+            return true;
+        } catch (ResponseStatusException e) {
+            log.info("删除前停止任务跳过 taskId={} reason={}", taskId, e.getReason());
+            return false;
+        } catch (Exception e) {
+            log.warn("删除前停止任务失败 taskId={}: {}", taskId, e.toString());
+            return false;
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deleteTaskRelatedData(String tid) {
+        return deleteTaskRelatedDataInternal(tid);
+    }
+
+    private Map<String, Object> deleteTaskRelatedDataInternal(String tid) {
         Map<String, Object> deleted = new LinkedHashMap<String, Object>();
         deleted.put("personTags", Integer.valueOf(safeDelete("personTags", tid)));
         deleted.put("taskHits", Integer.valueOf(safeDelete("taskHits", tid)));
@@ -184,15 +334,63 @@ public class HistoryQueryService {
         deleted.put("posts", Integer.valueOf(safeDelete("posts", tid)));
         deleted.put("profiles", Integer.valueOf(safeDelete("profiles", tid)));
         deleted.put("crossPlatformCandidates", Integer.valueOf(safeDelete("crossPlatform", tid)));
-        deleted.put("task", Integer.valueOf(xwTaskMapper.deleteTaskById(tid)));
+        int taskN = 0;
+        try {
+            taskN = xwTaskMapper.deleteTaskById(tid);
+        } catch (Exception e) {
+            log.warn("删除任务主表失败 taskId={}: {}", tid, e.toString());
+        }
+        deleted.put("task", Integer.valueOf(taskN));
+        return deleted;
+    }
 
-        Map<String, Object> body = new LinkedHashMap<String, Object>();
-        body.put("ok", Boolean.TRUE);
-        body.put("taskId", tid);
-        body.put("deleted", deleted);
-        // 本系统未接本地 video_bytes 目录删除，与 xa 字段对齐固定 false
-        body.put("videoFilesDeleted", Boolean.FALSE);
-        return body;
+    private static Map<String, Object> newEmptyDeletedCounts() {
+        Map<String, Object> deleted = new LinkedHashMap<String, Object>();
+        deleted.put("personTags", Integer.valueOf(0));
+        deleted.put("taskHits", Integer.valueOf(0));
+        deleted.put("ingestEvents", Integer.valueOf(0));
+        deleted.put("toolEvents", Integer.valueOf(0));
+        deleted.put("phases", Integer.valueOf(0));
+        deleted.put("messages", Integer.valueOf(0));
+        deleted.put("displayRecords", Integer.valueOf(0));
+        deleted.put("images", Integer.valueOf(0));
+        deleted.put("posts", Integer.valueOf(0));
+        deleted.put("profiles", Integer.valueOf(0));
+        deleted.put("crossPlatformCandidates", Integer.valueOf(0));
+        deleted.put("task", Integer.valueOf(0));
+        deleted.put("excelPersons", Integer.valueOf(0));
+        deleted.put("excelBatch", Integer.valueOf(0));
+        return deleted;
+    }
+
+    private static void mergeDeletedCounts(Map<String, Object> agg, Map<String, Object> one) {
+        if (agg == null || one == null) {
+            return;
+        }
+        for (Map.Entry<String, Object> e : one.entrySet()) {
+            String k = e.getKey();
+            // task / excel* 由批次删除外层单独累计
+            if ("task".equals(k) || "excelPersons".equals(k) || "excelBatch".equals(k)) {
+                continue;
+            }
+            int a = toInt(agg.get(k));
+            int b = toInt(e.getValue());
+            agg.put(k, Integer.valueOf(a + b));
+        }
+    }
+
+    private static int toInt(Object o) {
+        if (o instanceof Number) {
+            return ((Number) o).intValue();
+        }
+        if (o == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(String.valueOf(o).trim());
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private int safeDelete(String kind, String taskId) {
@@ -354,14 +552,6 @@ public class HistoryQueryService {
             return ApiStatusCompat.toDbStatus(s);
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_status");
-    }
-
-    /** 允许删除：completed / failed / running / cancelled（对齐 xa）。 */
-    private static boolean isDeletableHistoryStatus(String apiStatus) {
-        return "completed".equals(apiStatus)
-                || "failed".equals(apiStatus)
-                || "running".equals(apiStatus)
-                || "cancelled".equals(apiStatus);
     }
 
     private static String preview(String text, int max) {

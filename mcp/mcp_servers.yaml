@@ -212,7 +212,8 @@ mcp_servers:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
       FASTMCP_SHOW_SERVER_BANNER: 'false'
-    supports_parallel_tool_calls: true
+    # stdio 单流：并行调用易把 twitter MCP 打挂 → TaskGroup/unreachable
+    supports_parallel_tool_calls: false
     timeout: 600
     connect_timeout: 60
     tools:

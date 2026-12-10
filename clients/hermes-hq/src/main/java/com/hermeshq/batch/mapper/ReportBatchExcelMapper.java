@@ -54,4 +54,10 @@ public interface ReportBatchExcelMapper {
 
     /** 按多个 batchId 批量查人员（历史列表一次带出明细）。 */
     List<Map<String, Object>> selectPersonsByBatchIds(@Param("batchIds") List<String> batchIds);
+
+    /** 删除批次下全部人员明细。 */
+    int deletePersonsByBatchId(@Param("batchId") String batchId);
+
+    /** 删除批次主表行。 */
+    int deleteBatchById(@Param("batchId") String batchId);
 }

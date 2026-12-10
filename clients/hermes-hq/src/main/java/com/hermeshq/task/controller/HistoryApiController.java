@@ -70,8 +70,12 @@ public class HistoryApiController {
     }
 
     /**
-     * 删除历史任务及其 MySQL 关联数据（对齐 xa）。
-     * pending 不可删 → 409；不存在 → 404。
+     * 删除历史任务或 Excel 批次。
+     * <ul>
+     *   <li>{@code taskId} 为普通任务：各类 skill 均可删；pending/running 先停止再删</li>
+     *   <li>{@code taskId} 为 Excel {@code batchId}：停止批内全部进行中子任务后整批删除</li>
+     *   <li>不存在 → 404</li>
+     * </ul>
      */
     @DeleteMapping("/tasks/{taskId}")
     public ResponseEntity<?> deleteHistoryTask(@PathVariable String taskId) {
