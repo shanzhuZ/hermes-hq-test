@@ -23,18 +23,66 @@ def parse_json(raw: Any) -> Any:
         return None
 
 
+def parse_json_lenient(raw: Any) -> Any:
+    """解析 JSON；兼容 Crustdata MCP 在 result 字符串尾部追加 ``_credits: ..._`` 的情况。"""
+    direct = parse_json(raw)
+    if direct is not None:
+        return direct
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    # 去掉 markdown 积分脚注后再解析
+    cut = re.split(r"\n\s*_credits\s*:", text, maxsplit=1, flags=re.I)
+    if len(cut) > 1:
+        cleaned = cut[0].strip()
+        parsed = parse_json(cleaned)
+        if parsed is not None:
+            return parsed
+    # 抽取首个完整 JSON 对象/数组（尾部杂文）
+    if text[0] in "{[":
+        opener, closer = ("{", "}") if text[0] == "{" else ("[", "]")
+        depth = 0
+        in_str = False
+        esc = False
+        for i, ch in enumerate(text):
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+                continue
+            if ch == opener:
+                depth += 1
+            elif ch == closer:
+                depth -= 1
+                if depth == 0:
+                    return parse_json(text[: i + 1])
+    return None
+
+
 def unwrap_tool_payload(raw: Any) -> Any:
     """解析 Hook 落库的 tool_output / MCP 返回（含 result 字符串与 structuredContent）。
 
     现网偶发 ``{"result": "<json string of {result: ...}>"}`` 双层包裹，最多剥 4 层。
+    Crustdata 等 MCP 会在 result 字符串后追加 ``_credits:`` 脚注，需宽松解析。
     """
-    data = parse_json(raw)
+    data = parse_json_lenient(raw)
     for _ in range(4):
         if not isinstance(data, dict):
             return data
         sc = data.get("structuredContent")
         if isinstance(sc, dict) and (
-            sc.get("items") is not None or sc.get("summary") is not None
+            sc.get("items") is not None
+            or sc.get("summary") is not None
+            or sc.get("posts") is not None
+            or sc.get("matches") is not None
         ):
             data = sc
             continue
@@ -45,7 +93,7 @@ def unwrap_tool_payload(raw: Any) -> Any:
             data = inner
             continue
         if isinstance(inner, str):
-            parsed = parse_json(inner)
+            parsed = parse_json_lenient(inner)
             if parsed is not None:
                 data = parsed
                 continue

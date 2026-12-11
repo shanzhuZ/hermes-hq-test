@@ -4,6 +4,19 @@
 
 ---
 
+## 0. 平台专用 MCP 的已知失败模式
+
+`mcp__twitter__get_user_info` 和 `mcp__twitter__get_user_tweets` 有时返回：
+```
+Error executing tool get_user_info: Failed to match ON_DEMAND_FILE_REGEX in the home page response
+```
+这是 MCP 服务端内部正则匹配失败，**不是**凭证/授权问题。重试通常无效。
+
+降级路径：
+- 主页字段：走 `firecrawl_scrape(url="https://x.com/<handle>", formats=["markdown"])` 或内置 `web_extract("https://x.com/<handle>")` → 两者都返回 `id`(user_id)、`username`、`name`、`description`、`followers_count`。**不返回时间线**。
+- 帖文：走 `firecrawl_scrape(url="https://x.com/<handle>/status/<id>", formats=["markdown"])` 逐条取（id 从 web_search 搜索媒体引用获得）。或改用同一人物的 Instagram/Gates Notes 等替代来源获取公开表达素材。
+- 阶段备注写清：`Twitter MCP 返回 "ON_DEMAND_FILE_REGEX"，改用 firecrawl/web_extract 采集主页字段；帖文按 /status/<id> 单条采或从 Instagram 等替代来源补`。
+
 ## 1. X（Twitter）主页字段
 
 ```python

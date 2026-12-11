@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""成报后人物画像打标：对齐 test.json 字段结构。"""
+"""成报前人物画像打标：对齐 test.json 字段结构。"""
 
 from __future__ import annotations
 

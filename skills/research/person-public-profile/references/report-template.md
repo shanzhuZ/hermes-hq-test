@@ -17,12 +17,14 @@
 
 ### 本人照片
 
+优先使用 `person_image` 阶段冻结结果（模型自拟相位；代码不强制该节点存在）。
+
 | 情况 | 做法 |
 |------|------|
-| 已有可核验本人图片 URL（http/https） | 输出 Markdown 图片 + 「照片来源：…｜URL」 |
-| 没有本人图片 | **同时省略**图片行与「照片来源」行 |
+| 已冻结 `person_photo_url` 且 `likeness_verdict=likely_self`（http/https） | 输出 Markdown 图片 + 「照片来源：{person_photo_source_label}｜{person_photo_source_url}」 |
+| 无冻结 / 非 `likely_self` / 无合法 URL | **同时省略**图片行与「照片来源」行 |
 
-禁止：占位框、「暂无照片」、无关/同名他人图、非 http(s) 图片 URL。
+禁止：占位框、「暂无照片」、无关/同名他人图、非 http(s) 图片 URL、凭照片推测年龄。
 
 ---
 

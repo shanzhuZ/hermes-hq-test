@@ -19,11 +19,14 @@
 |------|---------------------|
 | X / Twitter | twitter MCP（主页 + 发文） |
 | YouTube | youtube MCP |
+| LinkedIn | **简历** → Crustdata `people_enrich_v2`（`linkedin_resume`）；**动态** → Crustdata `social_post*`（建议 `posts_linkedin`） |
 | 微博 | weibo MCP |
 | Bilibili | bilibili MCP |
 | Reddit | reddit MCP |
 | 跨平台用户名探测 | maigret MCP |
 | Instagram / TikTok / Facebook / Telegram / GitHub | 通常无专用 MCP → **Apify** → firecrawl |
+
+**多平台双采（强烈建议，代码不强制）**：用户给定或认定后的本人主页（X / YT / LinkedIn / Facebook 等），宜同时做 **账号信息**（`main_account`）与 **发文/动态**（`posts` 下按平台拆子步）。只采其中一个平台、其余本人平台只留链接，属于规划偏弱。
 
 禁止模式（曾出错）：已给 `https://x.com/...`，却因「tool_search 一时没搜到」直接 `firecrawl_scrape`。正确做法：按 twitter / x / get_user 等关键词再搜工具，或 `tool_describe` 已知 MCP 名；确认不可用后再降级。
 
@@ -80,9 +83,14 @@ curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>
 - 学位年份以学校/会议原始材料为准；材料不足则「仍建议以学校原始档案复核」。
 - **禁止 browser 降级**。内置 `web_extract` 失败 → 同 URL 改 `mcp__firecrawl__firecrawl_scrape`；firecrawl 仍失败 → 该来源标「未核实 / 暂无」，换下一来源。
 
-## 4. X/Twitter 发文采样（立场与公开表达）
+## 4. 多平台发文采样（立场与公开表达）
 
-- **必须优先** twitter MCP 拉主页与近期帖；MCP 失败再 Apify/firecrawl；每条保留原文链接。
+- **强烈建议**：每个已认定本人平台都尝试采样近期发文/动态；多平台时拆 `posts_twitter` / `posts_youtube` / `posts_linkedin` / `posts_facebook` 等，不要只做「X发文采集」。
+- X：**优先** twitter MCP；失败再 Apify/firecrawl；每条保留原文链接。
+- YouTube：优先 youtube MCP 列表/简介类公开内容。
+- LinkedIn 动态：优先 Crustdata social posts（`tool_search` 确认 `crustdata_social_post*` 等）；与 `linkedin_resume`（简历）分开。
+- Facebook / IG / TikTok：Apify → firecrawl。
+- 工具失败或空结果：阶段备注写明即可（「未见公开动态 / MCP 不可用」），继续其它平台；**禁止 browser**。
 - 「提及中国的行业研究」单独标注为研究议题，**不得**升格为对华政治立场。
 - 粉丝/关注数为快照，终稿须注明会变化。
 
@@ -91,10 +99,23 @@ curl -s --max-time 20 "https://t.me/<username>" | grep -oE "<title>[^<]*</title>
 - 可用于姓名消歧或补公开履历线索；库无命中不代表人物不存在。
 - 库字段与网页冲突时：以可核验公开网页为准，并在来源节并列。
 
+## 5.1 领英简历 + 动态（Crustdata MCP）
+
+- **触发**：已认定本人 `linkedin.com/in/...`（或短链解析后的同等 URL）。
+- **强烈建议相位**：
+  - `linkedin_resume`：简历 enrich（模型自拟；代码不强制）。无领英则省略。
+  - `posts_linkedin`（或挂在 `posts` 下）：领英动态；与简历分开，避免「只 enrich 简历、不采动态」。
+- **简历工具**：优先 `mcp__crustdata__crustdata_people_enrich_v2`（先 `tool_search` 确认实名）；入参用领英 URL；`fields` 含 `basic_profile` / `experience` / `education` / `skills`（可选 `professional_network`）。
+- **入库**：enrich **有数据**后调用 `xw_submit_linkedin_resume(linkedin_url, enrich_result)` → ES `hq_crustdata_linkedin_resume`（文档带当前 `taskId`）；无数据不调。
+- **动态工具**：优先 Crustdata social posts（按作者/领英 URL）；失败再降级，仍禁止 browser。
+- **不要**：默认拉 contact enrich（邮箱/电话）；不要对领英主页直接 browser / 未试 MCP 就 firecrawl。
+- **用途**：充实成报教育/履历、第六章公开表达与打标依据；来源章保留领英 URL。
+
 ## 6. 照片位（成报 v3.1）
 
-- 有可核验本人图片的 **http(s) URL** 才在文首输出 Markdown 图 +「照片来源：…｜URL」。
-- 没有则**整段省略**（禁止「暂无照片」、占位框、同名他人图）。
+- **优先**消费 `person_image`（或等价自拟相位）冻结的 `person_photo_url`：且 `likeness_verdict=likely_self`、URL 为可核验 **http(s)** 时，才在文首输出 Markdown 图 +「照片来源：…｜URL」（来源用 `person_photo_source_label`｜`person_photo_source_url`）。
+- 未规划该相位、或冻结为空 / 非 `likely_self` → **整段省略**（禁止「暂无照片」、占位框、同名他人图）。
+- 有认定账号时优先头像/封面（高清变体）再 OCR+Vision；无社交时在 `public_web` 之后从公开页选人像或补搜——技术口径见 `avatar-identity-comparison`。
 - 人脉节：无公开照片写「未获取」，不嵌不相关图。
 
 ## 7. 家庭 / 经济 / 污点

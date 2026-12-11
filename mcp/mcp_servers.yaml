@@ -112,6 +112,17 @@ mcp_servers:
     timeout: 180
     connect_timeout: 60
 
+  # Crustdata B2B 人/企数据（streamable HTTP）；需 CRUSTDATA_API_KEY（cd_…）
+  # 文档: https://mcp.crustdata.com/mcp#other
+  crustdata:
+    enabled: true
+    url: https://mcp.crustdata.com/mcp
+    headers:
+      Authorization: Bearer ${CRUSTDATA_API_KEY}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+
   apify:
     enabled: true
     command: D:/environment/node/node_cache/actors-mcp-server.cmd

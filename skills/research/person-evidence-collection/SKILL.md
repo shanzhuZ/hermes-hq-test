@@ -91,6 +91,13 @@ metadata:
 - **把「未命中」写成「不存在」**：报告里限定为「本次公开检索未命中」。
 - **一手/二手混用**：百科与新闻是二手汇编，公司/机构官网与监管披露文件是一手；结论句优先引一手，背景简述可用百科。
 
+## 辅助参考文件
+
+| 文件 | 内容 |
+|------|------|
+| `references/instagram-evidence.md` | Instagram 作为公开表达证据来源——web_extract 返回结构与报告引用格式 |
+| `references/tag-dimension-enums.md` | xw_submit_tags 固定枚举值及常见拒因（education_level、social_links 等） |
+
 ## Verification Checklist
 
 - [ ] 每个平台主页都有：显示名 / handle / id / 粉丝数 / 抓取时间

@@ -519,6 +519,47 @@ def _handle_submit_display_records(params: Dict[str, Any], **kwargs: Any) -> str
         return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
 
 
+def _handle_submit_linkedin_resume(params: Dict[str, Any], **kwargs: Any) -> str:
+    """Crustdata 查到领英简历后，写入 ES hq_crustdata_linkedin_resume（带 taskId）。"""
+    try:
+        from . import linkedin_resume as lr
+
+        check = _require_plan_task(**kwargs)
+        if not check.get("ok"):
+            return json.dumps(check, ensure_ascii=False)
+        task = check["task"]
+        linkedin_url = str(
+            params.get("linkedin_url")
+            or params.get("linkedinUrl")
+            or params.get("url")
+            or ""
+        ).strip()
+        enrich_result = params.get("enrich_result")
+        if enrich_result is None:
+            enrich_result = params.get("data") or params.get("payload") or params.get("result")
+        if isinstance(enrich_result, str):
+            try:
+                enrich_result = json.loads(enrich_result)
+            except Exception:
+                pass
+        seed_name = str(params.get("seed_name") or params.get("name") or "").strip()
+        source = str(params.get("source") or "crustdata_people_enrich_v2").strip()
+        out = lr.submit_linkedin_resume(
+            str(task["task_id"]),
+            linkedin_url,
+            enrich_result,
+            seed_name=seed_name,
+            hermes_session_id=str(
+                kwargs.get("session_id") or task.get("hermes_session_id") or ""
+            ),
+            source=source,
+        )
+        return json.dumps(out, ensure_ascii=False, default=str)
+    except Exception as e:
+        logger.warning("xw_submit_linkedin_resume failed: %s", e)
+        return json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
+
+
 def register(ctx) -> None:
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)
@@ -745,10 +786,11 @@ def register(ctx) -> None:
         schema={
             "name": "xw_submit_tags",
             "description": (
-                "成报后人物画像打标：整份 upsert 到 MySQL xw_tag_person_profile。"
-                "传入 profile 对象，字段对齐 test.json（status/country_region/industry/…/"
-                "social_links/research_evidence）。数组无依据填 []；社媒未认定填 \"\"；"
-                "禁止硬猜。固定选项见 Skill references/tag-dimensions.md。"
+                "成报前人物画像打标：整份 upsert 到 MySQL xw_tag_person_profile。"
+                "须在输出成报正文之前调用。传入 profile 对象，字段对齐 test.json"
+                "（status/country_region/industry/…/social_links/research_evidence）。"
+                "依据已采公开证据；数组无依据填 []；社媒未认定填 \"\"；禁止硬猜。"
+                "固定选项见 Skill references/tag-dimensions.md。"
             ),
             "parameters": {
                 "type": "object",
@@ -773,9 +815,51 @@ def register(ctx) -> None:
         description="Upsert person profile tags (test.json) for Q&A filtering",
     )
 
+    ctx.register_tool(
+        name="xw_submit_linkedin_resume",
+        toolset="xw_ingest",
+        schema={
+            "name": "xw_submit_linkedin_resume",
+            "description": (
+                "linkedin_resume 阶段：当 Crustdata MCP（如 crustdata_people_enrich_v2）"
+                "已查到本人领英简历数据后调用，写入 Elasticsearch 索引 "
+                "hq_crustdata_linkedin_resume。文档自动带上当前任务 taskId。"
+                "无数据 / enrich 失败不要调用。ES 地址见环境变量 CRUSTDATA_ES_HOST（可回退 ES_HOST）。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "linkedin_url": {
+                        "type": "string",
+                        "description": "本人 LinkedIn 主页 URL（linkedin.com/in/...）",
+                    },
+                    "enrich_result": {
+                        "type": "object",
+                        "description": (
+                            "Crustdata enrich 返回体（JSON 对象）。"
+                            "也可传 data / payload / result 同义字段。"
+                        ),
+                    },
+                    "seed_name": {
+                        "type": "string",
+                        "description": "任务人物姓名（可选，便于检索）",
+                    },
+                    "source": {
+                        "type": "string",
+                        "description": "数据来源工具名，默认 crustdata_people_enrich_v2",
+                    },
+                },
+                "required": ["linkedin_url", "enrich_result"],
+            },
+        },
+        handler=_handle_submit_linkedin_resume,
+        description="Index Crustdata LinkedIn resume into ES with taskId",
+    )
+
     cfg = db._cfg()
     logger.info(
-        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done,xw_add_phase_steps,xw_submit_display_records,xw_submit_tags",
+        "xw-ingest registered (mysql=%s@%s:%s/%s) tools=xw_set_skill,xw_submit_plan,xw_phase_done,"
+        "xw_add_phase_steps,xw_submit_display_records,xw_submit_tags,xw_submit_linkedin_resume",
         cfg["user"],
         cfg["host"],
         cfg["port"],

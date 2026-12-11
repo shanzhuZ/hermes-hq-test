@@ -554,6 +554,16 @@ def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, An
             "phases": list_phases(task_id),
         }
 
+    # 人物写报：禁止在开放 tag 未完成时收口 report（强制先打标后成报；须在 UPDATE 之前拦截）
+    if code == "report" and has_open_tag_phase(task_id):
+        return {
+            "ok": False,
+            "error": "tag_required_before_report",
+            "hint": "请先 xw_submit_tags(profile=...) + xw_phase_done(tag)，再 phase_done(report) 并输出成报",
+            "current_phase": (get_task(task_id) or {}).get("current_phase"),
+            "phases": list_phases(task_id),
+        }
+
     msg = (message or "")[:512] or None
     db.execute(
         """
@@ -596,27 +606,29 @@ def phase_done(task_id: str, phase_code: str, message: str = "") -> Dict[str, An
             "phases": list_phases(task_id),
         }
 
-    # 最后一阶段收口：若已有成报正文（常见于 report→tag），直接 mark_done
+    # 最后一阶段收口：若已有成报正文（常见于 tag→report，report 为末步），直接 mark_done
     task_row = get_task(task_id) or {}
     ans = str(task_row.get("answer_markdown") or "").strip()
-    if ans and code == "tag":
+    if ans and code == "report":
         mark_done(task_id, ans)
         set_current_phase(task_id, "done")
         return {
             "ok": True,
             "done_phase": code,
             "current_phase": "done",
-            "message": "打标完成，任务已收尾",
+            "message": "成报阶段完成，任务已收尾",
             "phases": list_phases(task_id),
         }
 
     set_current_phase(task_id, "finishing")
     msg = "全部步骤已完成，请按最终成报模板输出中文报告正文（经助手消息入库，勿另存文件）"
-    if code == "report":
+    if code == "tag":
         msg = (
-            "报告阶段已完成：请先输出 v3.1 中文成报正文；"
-            "若计划含 tag，成报后再 xw_submit_tags(profile=test.json形状) + xw_phase_done(tag)"
+            "打标已完成：请 xw_phase_done(report)（不夹带终稿），"
+            "工具返回后再输出 v3.1 中文成报正文；成报回合勿再调工具"
         )
+    elif code == "report":
+        msg = "报告阶段已完成：请输出 v3.1 中文成报正文（经助手消息入库，勿另存文件）"
     return {
         "ok": True,
         "done_phase": code,
@@ -859,8 +871,9 @@ def get_person_profile_row(task_id: str) -> Optional[Dict[str, Any]]:
 
 def submit_tags(task_id: str, profile: Any = None, **_: Any) -> Dict[str, Any]:
     """
-    成报后人物画像打标：整份 upsert 到 xw_tag_person_profile。
+    成报前人物画像打标：整份 upsert 到 xw_tag_person_profile。
     profile 须符合 test.json 字段；无依据字段填 [] 或空串。
+    须在输出成报正文之前调用。
     """
     import json
 
@@ -1187,7 +1200,7 @@ def save_answer(task_id: str, content: str) -> bool:
     )
 
     skill = str(row.get("skill_name") or "")
-    # 仅人物写报等待 tag；01/02/03 无打标阶段
+    # 人物写报：成报落库时若 tag 仍未完成，不 mark_done（强制先打标后成报；兜底防跳过）
     if (
         normalize_business_skill(skill) == PERSON_SKILL
         and has_open_tag_phase(task_id)
@@ -1195,7 +1208,7 @@ def save_answer(task_id: str, content: str) -> bool:
         mark_running(task_id)
         set_current_phase(task_id, "tag")
         logger.info(
-            "xw-ingest 成报已落库并锁定，等待 tag 打标 task=%s len=%d",
+            "xw-ingest 成报已落库但 tag 未完成，保持 running 等待打标 task=%s len=%d",
             task_id,
             len(text),
         )

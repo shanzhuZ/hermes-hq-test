@@ -33,7 +33,7 @@
 | `account_confirm` | `unconfirmed` + 显式卡片 | 调 `xw_submit_display_records` 落 verdict：认定结果 / 依据 / 处理 / 检索入口 URL |
 | `public_web` | 真跑 3–6 组检索 | 记录命中的代表主体，说明分属互不相关领域 |
 | `posts` | 跳过 | 「无已认定账号，无可归属主页」 |
-| `report` / `tag` | 照常 | 成报后 14 维标签全部 `unknown` + `low` |
+| `tag` / `report` | 先打标后成报 | 画像字段无依据则 `[]` / `""`；勿硬猜 |
 
 父节点收口顺序恒为 子→父：`intake` 需 5 个业务子节点全 done 才可 `phase_done(intake)`。
 

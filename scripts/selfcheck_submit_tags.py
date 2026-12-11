@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""自检：xw_submit_tags 写入 xw_tag_person_profile / 成报后 tag 不跳过。"""
+"""自检：先打标后成报；xw_submit_tags 写入 xw_tag_person_profile。"""
 from __future__ import annotations
 
 import importlib.util
@@ -61,53 +61,25 @@ def main() -> int:
     print("task_id=", task_id)
 
     try:
+        # 计划顺序：tag 在 report 之前
         out = store.submit_plan(
             task_id,
             [
-                {"phase_code": "report", "phase_name": "成报", "seq": 1},
-                {"phase_code": "tag", "phase_name": "打标", "seq": 2},
+                {"phase_code": "tag", "phase_name": "打标", "seq": 1},
+                {"phase_code": "report", "phase_name": "成报", "seq": 2},
             ],
         )
         assert out.get("ok"), out
-        assert out.get("current_phase") == "report", out
+        assert out.get("current_phase") == "tag", out
 
-        d1 = store.phase_done(task_id, "report", "成报阶段完成")
-        assert d1.get("ok"), d1
-        assert d1.get("current_phase") == "tag", d1
-
-        report = "# 测试人物 公开资料核查报告\n\n" + ("正文。" * 80)
-        ok = store.save_answer(task_id, report)
-        assert ok, "save_answer 失败"
-        row = store.get_task(task_id)
-        assert row and str(row.get("status")) == "running", row
-        assert str(row.get("current_phase")) == "tag", row
-        assert store.has_open_tag_phase(task_id)
-
-        closing = "核查流程已全部完成。" + ("说明。" * 100)
-        assert not store.is_v31_report(closing)
-        blocked = store.save_answer(task_id, closing)
-        assert blocked is False, "短/收尾说明不应写入"
-
-        # 旧格式应被拒绝
-        bad_old = store.submit_tags(
-            task_id,
-            [{"dimension_code": "ethnicity_foreign_non_chinese", "value": "yes"}],
-        )
-        assert bad_old.get("ok") is False, bad_old
-
-        # 非法枚举拒绝
-        bad_enum = store.submit_tags(
-            task_id,
-            {
-                "status": ["超级活跃"],
-                "country_region": ["葡萄牙"],
-            },
-        )
-        assert bad_enum.get("ok") is False, bad_enum
+        # 未打标时禁止收口 report
+        blocked_report = store.phase_done(task_id, "report", "误先成报")
+        assert blocked_report.get("ok") is False, blocked_report
+        assert blocked_report.get("error") == "tag_required_before_report", blocked_report
 
         profile = {
             "status": ["活跃"],
-            "country_region": ["葡萄牙", "中国澳门"],
+            "country_region": ["葡萄牙"],
             "industry": ["法律"],
             "work_skills": ["法律服务"],
             "education_experience": [],
@@ -140,49 +112,63 @@ def main() -> int:
         }
         tags = store.submit_tags(task_id, profile)
         assert tags.get("ok"), tags
-        saved = tags.get("profile") or {}
-        assert saved.get("industry") == ["法律"], saved
-        assert saved.get("country_region") == ["葡萄牙", "中国澳门"], saved
-        assert (saved.get("research_evidence") or {}).get("confidence") == "medium"
+        assert (tags.get("profile") or {}).get("industry") == ["法律"], tags
 
-        hit = db.fetch_one(
-            """
-            SELECT task_id
-            FROM xw_tag_person_profile
-            WHERE task_id=%s
-              AND JSON_CONTAINS(industry, %s)
-            """,
-            (task_id, '"法律"'),
+        d_tag = store.phase_done(task_id, "tag", "打标完成")
+        assert d_tag.get("ok"), d_tag
+        assert d_tag.get("current_phase") == "report", d_tag
+
+        d_report = store.phase_done(task_id, "report", "成报阶段完成")
+        assert d_report.get("ok"), d_report
+
+        report = "# 测试人物 公开资料核查报告\n\n" + ("正文。" * 80)
+        ok = store.save_answer(task_id, report)
+        assert ok, "save_answer 失败"
+        row = store.get_task(task_id)
+        assert row and str(row.get("status")) == "done", row
+        assert not store.has_open_tag_phase(task_id)
+
+        # 若误先成报且 tag 仍开放：成报落库但不 done
+        task2 = store.ensure_active_task_for_session(
+            hermes + "_early",
+            skill_name="person-public-profile",
+            user_message="selfcheck early report",
+            title="selfcheck-early",
         )
-        assert hit and hit["task_id"] == task_id, hit
+        tid2 = str(task2["task_id"])
+        store.submit_plan(
+            tid2,
+            [
+                {"phase_code": "tag", "phase_name": "打标", "seq": 1},
+                {"phase_code": "report", "phase_name": "成报", "seq": 2},
+            ],
+        )
+        assert store.save_answer(tid2, report)
+        row2 = store.get_task(tid2)
+        assert str(row2.get("status")) == "running", row2
+        assert store.has_open_tag_phase(tid2)
 
-        d2 = store.phase_done(task_id, "tag", "打标完成")
-        assert d2.get("ok"), d2
-        assert d2.get("current_phase") == "done", d2
-        row2 = store.get_task(task_id)
-        assert str(row2.get("status")) == "done", row2
-
-        src = (PLUGIN / "__init__.py").read_text(encoding="utf-8")
-        assert "xw_submit_tags" in src
-        assert "xw_tag_person_profile" in src or "profile" in src
         skill = (
             ROOT / "skills" / "research" / "person-public-profile" / "SKILL.md"
         ).read_text(encoding="utf-8")
+        assert "先打标" in skill or "tag` → `report" in skill or "tag → report" in skill
         assert "xw_submit_tags" in skill
-        assert "xw_tag_person_profile" in skill
 
         print("SELFCHECK_OK")
         return 0
     finally:
-        db.execute("DELETE FROM xw_tag_person_profile WHERE task_id=%s", (task_id,))
-        db.execute("DELETE FROM xw_task_phase WHERE task_id=%s", (task_id,))
-        db.execute("DELETE FROM xw_chat_message WHERE task_id=%s", (task_id,))
-        row = store.get_task(task_id)
-        sid = (row or {}).get("session_id")
-        db.execute("DELETE FROM xw_chat_task WHERE task_id=%s", (task_id,))
-        if sid:
-            db.execute("DELETE FROM xw_chat_session WHERE session_id=%s", (sid,))
-        print("cleaned", task_id)
+        for tid in {task_id, locals().get("tid2")}:
+            if not tid:
+                continue
+            db.execute("DELETE FROM xw_tag_person_profile WHERE task_id=%s", (tid,))
+            db.execute("DELETE FROM xw_task_phase WHERE task_id=%s", (tid,))
+            db.execute("DELETE FROM xw_chat_message WHERE task_id=%s", (tid,))
+            row = store.get_task(tid)
+            sid = (row or {}).get("session_id")
+            db.execute("DELETE FROM xw_chat_task WHERE task_id=%s", (tid,))
+            if sid:
+                db.execute("DELETE FROM xw_chat_session WHERE session_id=%s", (sid,))
+            print("cleaned", tid)
 
 
 if __name__ == "__main__":

@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from . import firecrawl, maigret, twitter, vision, web_search, weibo, youtube
+from . import crustdata, firecrawl, maigret, twitter, vision, web_search, weibo, youtube
 from .base import empty_result, first_str, normalize_mcp_tool_name, unwrap_tool_payload
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,13 @@ REGISTRY: Dict[str, Tuple[Handler, str]] = {
     "mcp_weibo_get_feeds": (weibo.normalize_posts, "posts"),
     "mcp_weibo_get_user_feeds": (weibo.normalize_posts, "posts"),
     "mcp_weibo_search_content": (weibo.normalize_posts, "posts"),
+    # Crustdata → LinkedIn profiles / posts
+    "mcp_crustdata_crustdata_people_enrich_v2": (crustdata.normalize_enrich, "profile"),
+    "mcp_crustdata_people_enrich_v2": (crustdata.normalize_enrich, "profile"),
+    "mcp_crustdata_crustdata_person_identify": (crustdata.normalize_enrich, "profile"),
+    "mcp_crustdata_person_identify": (crustdata.normalize_enrich, "profile"),
+    "mcp_crustdata_crustdata_social_post_search": (crustdata.normalize_social_posts, "posts"),
+    "mcp_crustdata_social_post_search": (crustdata.normalize_social_posts, "posts"),
     # Vision / OCR → 展示层图片流（不写 profiles/posts）
     "mcp_image_analysis_analyze_image": (vision.normalize_analyze_image, "vision"),
     "mcp_image_analysis_batch_analyze_images": (vision.normalize_batch_analyze, "vision"),
@@ -75,13 +83,32 @@ def resolve(tool_name: str) -> Optional[Tuple[Handler, str]]:
         return vision.normalize_ocr, "ocr"
     if low in ("vision_analyze", "vision_analyse") or low.endswith("_vision_analyze"):
         return vision.normalize_vision_analyze, "vision"
+    if "crustdata" in low:
+        if "social_post" in low:
+            return crustdata.normalize_social_posts, "posts"
+        if "enrich" in low or "identify" in low or "person" in low:
+            return crustdata.normalize_enrich, "profile"
+        return crustdata.normalize_dispatch, "mixed"
     return None
 
 
 def _account_id_from_args(tool_args: Any) -> Optional[str]:
     if not isinstance(tool_args, dict):
         return None
+    # Crustdata MCP 常把真实入参包在 params 下
+    params = tool_args.get("params") if isinstance(tool_args.get("params"), dict) else tool_args
+    urls = params.get("professional_network_profile_urls") if isinstance(params, dict) else None
+    url0 = None
+    if isinstance(urls, list) and urls:
+        url0 = first_str(urls[0])
+    linkedin_slug = None
+    if url0:
+        m = re.search(r"(?i)/in/([^/?#\s]+)", url0)
+        if m:
+            linkedin_slug = m.group(1).rstrip("/")
     return first_str(
+        linkedin_slug,
+        params.get("account_id") if isinstance(params, dict) else None,
         tool_args.get("account_id"),
         tool_args.get("user_id"),
         tool_args.get("userId"),

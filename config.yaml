@@ -1,8 +1,13 @@
 model:
-  # 主模型：DeepSeek V4 Flash（官方）
-  default: deepseek-v4-flash
-  provider: deepseek
-  base_url: https://api.deepseek.com
+  # 主模型：DeepSeek V4 Flash via OpenRouter
+  default: deepseek/deepseek-v4-flash
+  provider: openrouter
+  base_url: https://openrouter.ai/api/v1
+  api_mode: chat_completions
+  # 官方 DeepSeek（备用）
+  # default: deepseek-v4-flash
+  # provider: deepseek
+  # base_url: https://api.deepseek.com
   # ModelGo Gemini（备用）
   # default: gemini-3.7-flash
   # provider: custom:modelgo
@@ -129,6 +134,15 @@ mcp_servers:
   brightdata:
     enabled: false
     url: ${BRIGHTDATA_MCP_URL}
+    supports_parallel_tool_calls: true
+    timeout: 180
+    connect_timeout: 60
+  # Crustdata B2B 人/企数据（streamable HTTP）；需 CRUSTDATA_API_KEY（cd_…）
+  crustdata:
+    enabled: true
+    url: https://mcp.crustdata.com/mcp
+    headers:
+      Authorization: Bearer ${CRUSTDATA_API_KEY}
     supports_parallel_tool_calls: true
     timeout: 180
     connect_timeout: 60
