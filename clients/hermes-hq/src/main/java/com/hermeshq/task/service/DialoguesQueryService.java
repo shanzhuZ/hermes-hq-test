@@ -310,6 +310,10 @@ public class DialoguesQueryService {
         String answerContent = stringVal(firstVal(row, "answer_content", "answerContent"));
         Object answerId = firstVal(row, "answer_id", "answerId");
         String userMessage = stringVal(firstVal(row, "user_message", "userMessage"));
+        String personName = stringVal(firstVal(row, "person_name", "personName"));
+        if (personName.isEmpty()) {
+            personName = com.hermeshq.task.util.PersonNameUtil.fromMessage(userMessage);
+        }
         Object userInputId = firstVal(row, "user_input_id", "userInputId");
 
         Object id;
@@ -354,9 +358,16 @@ public class DialoguesQueryService {
         item.put("taskId", taskId);
         item.put("sessionId", sessionId);
         item.put("role", role);
-        item.put("content", content);
+        // 对话列表：有人名时用短标题，避免前端只显示「人物公开资料核查」
+        if ("user_input".equals(msgType) && !personName.isEmpty()
+                && skill != null && skill.contains("person-public-profile")) {
+            item.put("content", "人物公开资料核查：" + personName);
+        } else {
+            item.put("content", content);
+        }
         item.put("msgType", msgType);
         item.put("taskType", ApiStatusCompat.toTaskTypeLabel(skill));
+        item.put("personName", personName);
         item.put("status", apiStatus);
         item.put("statusLabel", ApiStatusCompat.historyStatusLabel(apiStatus));
         item.put("payload", parseJson(firstVal(row, "payload_json", "payloadJson")));

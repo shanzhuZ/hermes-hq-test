@@ -3,6 +3,7 @@ package com.hermeshq.task.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hermeshq.batch.mapper.ReportBatchExcelMapper;
 import com.hermeshq.task.mapper.XwTaskMapper;
+import com.hermeshq.task.util.PersonNameUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -447,6 +448,10 @@ public class HistoryQueryService {
         String skill = stringVal(row.get("skill_name"));
         String answer = stringVal(row.get("answer_markdown"));
         String question = stringVal(row.get("user_message"));
+        String personName = stringVal(row.get("person_name"));
+        if (personName.isEmpty()) {
+            personName = PersonNameUtil.fromMessage(question);
+        }
 
         Map<String, Object> item = new LinkedHashMap<String, Object>();
         item.put("taskId", tid);
@@ -460,7 +465,9 @@ public class HistoryQueryService {
         item.put("status", apiStatus);
         item.put("statusLabel", ApiStatusCompat.historyStatusLabel(apiStatus));
         item.put("currentPhase", row.get("current_phase"));
-        item.put("question", preview(question, PREVIEW_LEN));
+        item.put("personName", personName);
+        // 列表短标题：有人名时避免整段提示词被前端截断成「人物公开资料核查」
+        item.put("question", PersonNameUtil.listQuestion(skill, personName, question, PREVIEW_LEN));
         item.put("payload", parseJson(row.get("payload_json")));
         item.put("hasAnswer", Boolean.valueOf(!answer.isEmpty()));
         item.put("answerPreview", preview(answer, PREVIEW_LEN));

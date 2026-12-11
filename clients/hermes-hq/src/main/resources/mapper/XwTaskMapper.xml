@@ -9,9 +9,17 @@
     </insert>
 
     <insert id="insertTask">
-        INSERT INTO xw_chat_task (task_id, session_id, user_id, skill_name, status, user_message, current_phase)
-        VALUES (#{taskId}, #{sessionId}, #{userId}, #{skillName}, 'pending', #{userMessage}, 'planning')
+        INSERT INTO xw_chat_task (task_id, session_id, user_id, skill_name, person_name, status, user_message, current_phase)
+        VALUES (#{taskId}, #{sessionId}, #{userId}, #{skillName},
+                IFNULL(#{personName}, ''), 'pending', #{userMessage}, 'planning')
     </insert>
+
+    <update id="updateTaskPersonName">
+        UPDATE xw_chat_task
+        SET person_name = #{personName},
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+    </update>
 
     <insert id="insertUserMessage">
         INSERT INTO xw_chat_message (session_id, task_id, role, content, payload_json, msg_type)
@@ -37,7 +45,7 @@
     </select>
 
     <select id="selectTaskById" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.user_message,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.person_name, t.status, t.user_message,
                t.answer_markdown, t.error_message, t.current_phase,
                t.started_at, t.finished_at, t.created_at, t.updated_at,
                s.hermes_session_id
@@ -48,7 +56,7 @@
     </select>
 
     <select id="selectTasksByIds" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.user_message,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.person_name, t.status, t.user_message,
                t.error_message, t.current_phase,
                t.started_at, t.finished_at, t.created_at, t.updated_at,
                s.hermes_session_id
@@ -200,6 +208,7 @@
         SELECT t.task_id,
                t.session_id,
                t.skill_name,
+               t.person_name,
                t.status,
                t.user_message,
                t.answer_markdown,
@@ -287,7 +296,7 @@
     </select>
 
     <select id="selectHistoryTasks" resultType="java.util.HashMap">
-        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.status, t.current_phase,
+        SELECT t.task_id, t.session_id, t.user_id, t.skill_name, t.person_name, t.status, t.current_phase,
                t.user_message, t.answer_markdown, t.error_message,
                t.started_at, t.finished_at, t.created_at,
                s.hermes_session_id, s.title AS session_title,
@@ -327,7 +336,7 @@
     </select>
 
     <select id="selectPersonProfileByTaskId" resultType="java.util.HashMap">
-        SELECT task_id, status, country_region, industry, work_skills,
+        SELECT task_id, person_name, status, country_region, industry, work_skills,
                education_experience, education_level, age_generation,
                public_expression, personality_traits, social_interaction_style,
                social_activity, interests, career_background, business_resources,

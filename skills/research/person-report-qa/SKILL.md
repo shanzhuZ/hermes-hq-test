@@ -40,7 +40,7 @@ metadata:
 
 常用：`status`、`country_region`、`industry`、`work_skills`、`education_level`、`age_generation`、`public_expression`、`social_activity`、`career_background`、`business_intent`、`social_professional_level`、`research_evidence.confidence`。
 
-完整列表以 `list_tag_dimensions` 为准。数组字段 `value` 填要匹配的单个中文值（如 `法律`、`80后`、`高`）。
+完整列表以 `list_tag_dimensions` 为准。数组字段入库为 TaggedValue（含 `value`+佐证）；筛人时 `value` 仍填要匹配的单个中文值（如 `法律`、`80后`、`高`），匹配 `$[*].value`。
 
 ## 检索顺序
 

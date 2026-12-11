@@ -120,7 +120,8 @@ def get_active_task_by_hermes_session(hermes_session_id: str) -> Optional[Dict[s
         return None
     return db.fetch_one(
         """
-        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.answer_markdown, t.current_phase
+        SELECT t.task_id, t.session_id, t.skill_name, t.person_name, t.status,
+               t.answer_markdown, t.current_phase
         FROM xw_chat_session s
         INNER JOIN xw_chat_task t ON t.session_id = s.session_id
         WHERE s.hermes_session_id = %s
@@ -138,7 +139,8 @@ def get_latest_task_by_hermes_session(hermes_session_id: str) -> Optional[Dict[s
         return None
     return db.fetch_one(
         """
-        SELECT t.task_id, t.session_id, t.skill_name, t.status, t.answer_markdown, t.current_phase
+        SELECT t.task_id, t.session_id, t.skill_name, t.person_name, t.status,
+               t.answer_markdown, t.current_phase
         FROM xw_chat_session s
         INNER JOIN xw_chat_task t ON t.session_id = s.session_id
         WHERE s.hermes_session_id = %s
@@ -209,7 +211,7 @@ def ensure_active_task_for_session(
             try:
                 cur.execute(
                     """
-                    SELECT t.task_id, t.session_id, t.skill_name, t.status,
+                    SELECT t.task_id, t.session_id, t.skill_name, t.person_name, t.status,
                            t.answer_markdown, t.current_phase
                     FROM xw_chat_session s
                     INNER JOIN xw_chat_task t ON t.session_id = s.session_id
@@ -281,7 +283,8 @@ def get_task(task_id: str) -> Optional[Dict[str, Any]]:
         return None
     return db.fetch_one(
         """
-        SELECT task_id, session_id, skill_name, status, answer_markdown, error_message, current_phase
+        SELECT task_id, session_id, skill_name, person_name, status, answer_markdown,
+               error_message, current_phase
         FROM xw_chat_task WHERE task_id=%s LIMIT 1
         """,
         (task_id,),
@@ -818,7 +821,7 @@ def list_person_tags(task_id: str) -> Dict[str, Any]:
         return empty_profile()
     row = db.fetch_one(
         """
-        SELECT task_id, status, country_region, industry, work_skills,
+        SELECT task_id, person_name, status, country_region, industry, work_skills,
                education_experience, education_level, age_generation,
                public_expression, personality_traits, social_interaction_style,
                social_activity, interests, career_background, business_resources,
@@ -845,7 +848,7 @@ def get_person_profile_row(task_id: str) -> Optional[Dict[str, Any]]:
         return None
     row = db.fetch_one(
         """
-        SELECT id, task_id, status, country_region, industry, work_skills,
+        SELECT id, task_id, person_name, status, country_region, industry, work_skills,
                education_experience, education_level, age_generation,
                public_expression, personality_traits, social_interaction_style,
                social_activity, interests, career_background, business_resources,
@@ -903,10 +906,15 @@ def submit_tags(task_id: str, profile: Any = None, **_: Any) -> Dict[str, Any]:
         return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
     cols = list(ARRAY_FIELDS) + ["social_links", "research_evidence"]
-    placeholders = ", ".join(["%s"] * (1 + len(cols)))
-    col_sql = ", ".join(["task_id"] + cols)
-    update_sql = ", ".join([f"{c}=VALUES({c})" for c in cols] + ["updated_at=NOW()"])
-    values = [task_id] + [_j(normalized[c]) for c in cols]
+    placeholders = ", ".join(["%s"] * (2 + len(cols)))
+    col_sql = ", ".join(["task_id", "person_name"] + cols)
+    update_sql = ", ".join(
+        ["person_name=VALUES(person_name)"]
+        + [f"{c}=VALUES({c})" for c in cols]
+        + ["updated_at=NOW()"]
+    )
+    person_name = str(normalized.get("person_name") or "").strip()[:128]
+    values = [task_id, person_name] + [_j(normalized[c]) for c in cols]
 
     db.execute(
         f"""
@@ -916,10 +924,20 @@ def submit_tags(task_id: str, profile: Any = None, **_: Any) -> Dict[str, Any]:
         """,
         tuple(values),
     )
+    # 同步到任务表，供历史列表短标题
+    if person_name:
+        try:
+            db.execute(
+                "UPDATE xw_chat_task SET person_name=%s, updated_at=NOW() WHERE task_id=%s",
+                (person_name, task_id),
+            )
+        except Exception as exc:
+            logger.warning("submit_tags sync task person_name failed task=%s: %s", task_id, exc)
 
     logger.info(
-        "submit_tags task=%s profile_keys=%s confidence=%s",
+        "submit_tags task=%s person_name=%s profile_keys=%s confidence=%s",
         task_id,
+        person_name,
         list(normalized.keys()),
         (normalized.get("research_evidence") or {}).get("confidence"),
     )
@@ -1030,16 +1048,28 @@ def mark_cancelled(task_id: str, error_message: str = "用户结束") -> None:
     skip_open_phases_on_done(task_id)
 
 
-def is_v31_report(text: str) -> bool:
+def extract_v31_report(text: str) -> str:
     """
-    是否为最终成报 v3.1 正文（按文首特征判定，不用长度）。
-    约定第一行：# {姓名} 公开资料核查报告
+    抽取 v3.1 成报正文：允许助手在标题前夹带一句收尾说明。
+    从首个「# …公开资料核查报告」行起保留全文；找不到则返回空串。
     """
     t = (text or "").strip()
     if not t:
-        return False
-    first = t.splitlines()[0].strip()
-    return first.startswith("#") and ("公开资料核查报告" in first)
+        return ""
+    lines = t.splitlines()
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("#") and "公开资料核查报告" in s:
+            return "\n".join(lines[i:]).strip()
+    return ""
+
+
+def is_v31_report(text: str) -> bool:
+    """
+    是否为最终成报 v3.1 正文（按标题特征判定，不用长度）。
+    约定存在一行：# {姓名} 公开资料核查报告（允许标题前有短前言）。
+    """
+    return bool(extract_v31_report(text))
 
 
 def is_collect_report(text: str) -> bool:
@@ -1163,9 +1193,12 @@ def save_answer(task_id: str, content: str) -> bool:
     收尾说明等非成报消息一律忽略（不按长度判断）。
     人物写报有未完成 tag 时不 mark_done；01/02 采集扩建无 tag 则直接 done。
     """
-    text = (content or "").strip()
-    if not text or text == "(empty)":
+    raw = (content or "").strip()
+    if not raw or raw == "(empty)":
         return False
+    # 人物成报：去掉标题前的「所有阶段已完成…」之类前言，再判定/入库
+    v31 = extract_v31_report(raw)
+    text = v31 if v31 else raw
     row = get_task(task_id)
     if not row:
         return False
@@ -1409,7 +1442,7 @@ def _sync_profile_display(task_id: str, step_key: str, row: Dict[str, Any]) -> b
 
     ref = db.fetch_one(
         """
-        SELECT id, task_id, platform, account_id, account_handle, display_name, bio,
+        SELECT id, task_id, name, platform, account_id, account_handle, display_name, bio,
                avatar_url, profile_url, follower_count, following_count, content_count,
                verified, visibility, collect_status
         FROM collect_profiles
@@ -1440,7 +1473,7 @@ def _sync_post_display(task_id: str, step_key: str, row: Dict[str, Any]) -> bool
 
     ref = db.fetch_one(
         """
-        SELECT id, task_id, platform, account_id, content_id, content_type, title,
+        SELECT id, task_id, name, platform, account_id, content_id, content_type, title,
                content_text, content_url, published_at, view_count, like_count,
                comment_count, repost_count
         FROM collect_posts
@@ -1497,18 +1530,22 @@ def _sync_candidate_display(task_id: str, step_key: str, row: Dict[str, Any]) ->
 
 
 def save_profile_row(row: Dict[str, Any]) -> None:
+    # name：调研目标人名；缺省时不覆盖已有值
+    row = dict(row)
+    row["name"] = str(row.get("name") or "").strip()[:128]
     db.execute(
         """
         INSERT INTO collect_profiles
-          (task_id, platform, account_id, account_handle, display_name, bio, avatar_url,
+          (task_id, name, platform, account_id, account_handle, display_name, bio, avatar_url,
            profile_url, follower_count, following_count, content_count, verified,
            visibility, collect_status, tool_output_id, tool_call_id, raw_json)
         VALUES
-          (%(task_id)s, %(platform)s, %(account_id)s, %(account_handle)s, %(display_name)s,
+          (%(task_id)s, %(name)s, %(platform)s, %(account_id)s, %(account_handle)s, %(display_name)s,
            %(bio)s, %(avatar_url)s, %(profile_url)s, %(follower_count)s, %(following_count)s,
            %(content_count)s, %(verified)s, %(visibility)s, %(collect_status)s,
            %(tool_output_id)s, %(tool_call_id)s, %(raw_json)s)
         ON DUPLICATE KEY UPDATE
+          name=IF(VALUES(name)<>'', VALUES(name), name),
           display_name=VALUES(display_name), bio=VALUES(bio), avatar_url=VALUES(avatar_url),
           profile_url=VALUES(profile_url), follower_count=VALUES(follower_count),
           following_count=VALUES(following_count), content_count=VALUES(content_count),
@@ -1527,19 +1564,22 @@ def save_post_rows(rows: List[Dict[str, Any]]) -> int:
     for row in rows:
         if not isinstance(row, dict):
             continue
+        row = dict(row)
+        row["name"] = str(row.get("name") or "").strip()[:128]
         db.execute(
             """
             INSERT INTO collect_posts
-              (task_id, platform, account_id, content_id, content_type, parent_content_id,
+              (task_id, name, platform, account_id, content_id, content_type, parent_content_id,
                title, content_text, content_url, published_at, view_count, like_count,
                comment_count, repost_count, media_json, text_truncated,
                tool_output_id, tool_call_id, raw_json)
             VALUES
-              (%(task_id)s,%(platform)s,%(account_id)s,%(content_id)s,%(content_type)s,
+              (%(task_id)s,%(name)s,%(platform)s,%(account_id)s,%(content_id)s,%(content_type)s,
                %(parent_content_id)s,%(title)s,%(content_text)s,%(content_url)s,%(published_at)s,
                %(view_count)s,%(like_count)s,%(comment_count)s,%(repost_count)s,
                %(media_json)s,%(text_truncated)s,%(tool_output_id)s,%(tool_call_id)s,%(raw_json)s)
             ON DUPLICATE KEY UPDATE
+              name=IF(VALUES(name)<>'', VALUES(name), name),
               content_text=VALUES(content_text), view_count=VALUES(view_count),
               like_count=VALUES(like_count), comment_count=VALUES(comment_count),
               repost_count=VALUES(repost_count), media_json=VALUES(media_json),
@@ -1612,11 +1652,18 @@ def persist_normalized(
     }
     if not task_id or not isinstance(result_data, dict):
         return stats
+    # 调研目标人名：优先行内 name，否则取任务 person_name
+    task_name = ""
+    try:
+        task_name = str((get_task(task_id) or {}).get("person_name") or "").strip()[:128]
+    except Exception:
+        task_name = ""
     sk = resolve_display_step_key(task_id, step_key)
     saved_profiles: List[Dict[str, Any]] = []
     for row in result_data.get("profiles") or []:
         if isinstance(row, dict) and row.get("account_id"):
-            row = {**row, "task_id": task_id}
+            pname = str(row.get("name") or task_name or "").strip()[:128]
+            row = {**row, "task_id": task_id, "name": pname}
             save_profile_row(row)
             saved_profiles.append(row)
             stats["profiles"] += 1
@@ -1627,10 +1674,14 @@ def persist_normalized(
     if posts:
         for row in posts:
             if isinstance(row, dict) and row.get("content_id"):
-                fixed_posts.append({**row, "task_id": task_id})
+                pname = str(row.get("name") or task_name or "").strip()[:128]
+                fixed_posts.append({**row, "task_id": task_id, "name": pname})
         stats["posts"] = save_post_rows(fixed_posts)
         if sk:
+            # platform=web 的展示卡由 normalizer 的 display_records(data_type=web) 负责，避免重复
             for row in fixed_posts:
+                if str(row.get("platform") or "").lower() == "web":
+                    continue
                 if _sync_post_display(task_id, sk, row):
                     stats["display"] += 1
     cands = result_data.get("candidates") or []

@@ -2,6 +2,7 @@ D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\task\service\Dial
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\task\service\HistoryQueryService.java
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\config\ElasticsearchConfig.java
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\batch\service\ReportWordExportService.java
+D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\task\util\PersonNameUtil.java
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\qa\mapper\XwQaTurnMapper.java
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\common\Result.java
 D:\hermes-hq-test\clients\hermes-hq\src\main\java\com\hermeshq\task\service\TaskCreateService.java

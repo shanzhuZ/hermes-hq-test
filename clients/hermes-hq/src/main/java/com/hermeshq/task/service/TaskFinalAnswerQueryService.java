@@ -137,8 +137,9 @@ public class TaskFinalAnswerQueryService {
                 return emptyProfile();
             }
             Map<String, Object> profile = new LinkedHashMap<String, Object>();
+            profile.put("person_name", stringVal(row.get("person_name")));
             for (String field : ARRAY_FIELDS) {
-                profile.put(field, parseJsonList(row.get(field)));
+                profile.put(field, parseTaggedValueList(row.get(field)));
             }
             profile.put("social_links", parseSocialLinks(row.get("social_links")));
             profile.put("research_evidence", parseResearchEvidence(row.get("research_evidence")));
@@ -155,12 +156,13 @@ public class TaskFinalAnswerQueryService {
 
     private static Map<String, Object> emptyProfile() {
         Map<String, Object> profile = new LinkedHashMap<String, Object>();
+        profile.put("person_name", "");
         for (String field : ARRAY_FIELDS) {
-            profile.put(field, new ArrayList<String>());
+            profile.put(field, new ArrayList<Object>());
         }
-        Map<String, String> links = new LinkedHashMap<String, String>();
+        Map<String, Object> links = new LinkedHashMap<String, Object>();
         for (String k : SOCIAL_KEYS) {
-            links.put(k, "");
+            links.put(k, emptySocialLink());
         }
         profile.put("social_links", links);
         Map<String, Object> evidence = new LinkedHashMap<String, Object>();
@@ -171,29 +173,73 @@ public class TaskFinalAnswerQueryService {
         return profile;
     }
 
-    private static List<String> parseJsonList(Object raw) {
+    private static Map<String, Object> emptySocialLink() {
+        Map<String, Object> link = new LinkedHashMap<String, Object>();
+        link.put("url", "");
+        link.put("source_urls", new ArrayList<String>());
+        link.put("note", "");
+        link.put("confidence", "");
+        return link;
+    }
+
+    private static List<Object> parseTaggedValueList(Object raw) {
         Object parsed = parseJson(raw);
-        if (parsed instanceof List) {
-            List<?> list = (List<?>) parsed;
-            List<String> out = new ArrayList<String>();
-            for (Object item : list) {
-                if (item == null) {
+        List<Object> out = new ArrayList<Object>();
+        if (!(parsed instanceof List)) {
+            return out;
+        }
+        List<?> list = (List<?>) parsed;
+        for (Object item : list) {
+            if (item instanceof Map) {
+                Map<?, ?> m = (Map<?, ?>) item;
+                Map<String, Object> row = new LinkedHashMap<String, Object>();
+                Object value = m.get("value");
+                if (value == null || String.valueOf(value).trim().isEmpty()) {
                     continue;
                 }
-                String s = String.valueOf(item).trim();
+                row.put("value", String.valueOf(value).trim());
+                row.put("source_urls", parseStringList(m.get("source_urls")));
+                Object note = m.get("note");
+                row.put("note", note == null ? "" : String.valueOf(note).trim());
+                Object conf = m.get("confidence");
+                row.put("confidence", conf == null ? "" : String.valueOf(conf).trim());
+                out.add(row);
+            }
+        }
+        return out;
+    }
+
+    private static List<String> parseStringList(Object raw) {
+        Object parsed = parseJson(raw);
+        if (parsed == null && raw instanceof List) {
+            parsed = raw;
+        }
+        List<String> out = new ArrayList<String>();
+        if (!(parsed instanceof List)) {
+            if (raw instanceof String) {
+                String s = ((String) raw).trim();
                 if (!s.isEmpty()) {
                     out.add(s);
                 }
             }
             return out;
         }
-        return new ArrayList<String>();
+        for (Object item : (List<?>) parsed) {
+            if (item == null) {
+                continue;
+            }
+            String s = String.valueOf(item).trim();
+            if (!s.isEmpty()) {
+                out.add(s);
+            }
+        }
+        return out;
     }
 
-    private static Map<String, String> parseSocialLinks(Object raw) {
-        Map<String, String> out = new LinkedHashMap<String, String>();
+    private static Map<String, Object> parseSocialLinks(Object raw) {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
         for (String k : SOCIAL_KEYS) {
-            out.put(k, "");
+            out.put(k, emptySocialLink());
         }
         Object parsed = parseJson(raw);
         if (!(parsed instanceof Map)) {
@@ -202,7 +248,19 @@ public class TaskFinalAnswerQueryService {
         Map<?, ?> map = (Map<?, ?>) parsed;
         for (String k : SOCIAL_KEYS) {
             Object v = map.get(k);
-            out.put(k, v == null ? "" : String.valueOf(v).trim());
+            if (!(v instanceof Map)) {
+                continue;
+            }
+            Map<?, ?> m = (Map<?, ?>) v;
+            Map<String, Object> link = emptySocialLink();
+            Object url = m.get("url");
+            link.put("url", url == null ? "" : String.valueOf(url).trim());
+            link.put("source_urls", parseStringList(m.get("source_urls")));
+            Object note = m.get("note");
+            link.put("note", note == null ? "" : String.valueOf(note).trim());
+            Object conf = m.get("confidence");
+            link.put("confidence", conf == null ? "" : String.valueOf(conf).trim());
+            out.put(k, link);
         }
         return out;
     }
@@ -217,7 +275,7 @@ public class TaskFinalAnswerQueryService {
             return out;
         }
         Map<?, ?> map = (Map<?, ?>) parsed;
-        out.put("source_urls", parseJsonList(map.get("source_urls")));
+        out.put("source_urls", parseStringList(map.get("source_urls")));
         Object lv = map.get("last_verified");
         out.put("last_verified", lv == null ? "" : String.valueOf(lv).trim());
         Object conf = map.get("confidence");

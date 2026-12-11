@@ -33,9 +33,15 @@ public class TaskTreeQueryService {
         List<Map<String, Object>> phases = xwTaskMapper.selectPhasesByTaskId(taskId);
         List<Map<String, Object>> nodes = buildHierarchy(taskId, phases);
 
-        String rootTitle = stringVal(task.get("user_message"));
-        if (rootTitle.length() > 200) {
-            rootTitle = rootTitle.substring(0, 200);
+        String personName = stringVal(task.get("person_name"));
+        String rootTitle;
+        if (!personName.isEmpty() && skill != null && skill.contains("person-public-profile")) {
+            rootTitle = "人物公开资料核查：" + personName;
+        } else {
+            rootTitle = stringVal(task.get("user_message"));
+            if (rootTitle.length() > 200) {
+                rootTitle = rootTitle.substring(0, 200);
+            }
         }
         if (rootTitle.isEmpty()) {
             rootTitle = "用户提问";

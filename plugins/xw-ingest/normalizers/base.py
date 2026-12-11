@@ -232,6 +232,7 @@ def profile_row(
 ) -> Dict[str, Any]:
     return {
         "task_id": ctx["task_id"],
+        "name": str(ctx.get("person_name") or ctx.get("name") or "").strip()[:128],
         "platform": platform,
         "account_id": account_id,
         "account_handle": account_handle,
@@ -278,6 +279,7 @@ def post_row(
         media_json = media if isinstance(media, str) else json.dumps(media, ensure_ascii=False, default=str)
     return {
         "task_id": ctx["task_id"],
+        "name": str(ctx.get("person_name") or ctx.get("name") or "").strip()[:128],
         "platform": platform,
         "account_id": account_id,
         "content_id": content_id,

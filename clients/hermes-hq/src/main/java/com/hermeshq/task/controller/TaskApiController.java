@@ -90,6 +90,7 @@ public class TaskApiController {
         String hermesSessionId = firstNonBlank(req, "hermesSessionId", "hermes_session_id", "sessionId", "session_id");
         String taskId = firstNonBlank(req, "taskId", "task_id");
         String userId = firstNonBlank(req, "userId", "user_id");
+        String personName = firstNonBlank(req, "personName", "person_name", "name");
         String payloadJson = TaskCreateService.toPayloadJson(req);
         if (message.isEmpty()) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
@@ -103,7 +104,8 @@ public class TaskApiController {
                     message,
                     skill.isEmpty() ? null : skill,
                     payloadJson,
-                    userId.isEmpty() ? null : userId);
+                    userId.isEmpty() ? null : userId,
+                    personName.isEmpty() ? null : personName);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(body);
         } catch (IllegalStateException e) {
             Map<String, Object> err = new LinkedHashMap<String, Object>();
@@ -145,6 +147,7 @@ public class TaskApiController {
         body.put("hermesSessionId", task.get("hermes_session_id"));
         body.put("userId", task.get("user_id"));
         body.put("skillName", task.get("skill_name"));
+        body.put("personName", task.get("person_name") == null ? "" : String.valueOf(task.get("person_name")));
         String dbStatus = task.get("status") == null ? "" : String.valueOf(task.get("status"));
         String apiStatus = ApiStatusCompat.toApiStatus(dbStatus);
         if ("cancelled".equals(dbStatus) || "failed".equals(dbStatus)) {

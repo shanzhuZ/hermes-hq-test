@@ -3,6 +3,7 @@ package com.hermeshq.task.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hermeshq.gateway.HermesGatewayClient;
 import com.hermeshq.task.mapper.XwTaskMapper;
+import com.hermeshq.task.util.PersonNameUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,19 +46,27 @@ public class TaskCreateService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startTask(String hermesSessionId, String taskId, String message, String skillOrType)
             throws Exception {
-        return startTask(hermesSessionId, taskId, message, skillOrType, null, null);
+        return startTask(hermesSessionId, taskId, message, skillOrType, null, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startTask(String hermesSessionId, String taskId, String message,
                                          String skillOrType, String payloadJson)
             throws Exception {
-        return startTask(hermesSessionId, taskId, message, skillOrType, payloadJson, null);
+        return startTask(hermesSessionId, taskId, message, skillOrType, payloadJson, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> startTask(String hermesSessionId, String taskId, String message,
                                          String skillOrType, String payloadJson, String userId)
+            throws Exception {
+        return startTask(hermesSessionId, taskId, message, skillOrType, payloadJson, userId, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> startTask(String hermesSessionId, String taskId, String message,
+                                         String skillOrType, String payloadJson, String userId,
+                                         String personName)
             throws Exception {
         String msg = message == null ? "" : message.trim();
         if (msg.isEmpty()) {
@@ -80,13 +89,27 @@ public class TaskCreateService {
                 ? "task_" + UUID.randomUUID().toString().replace("-", "")
                 : taskId.trim();
         String sessionId = "sess_" + UUID.randomUUID().toString().replace("-", "");
-        String title = msg.length() > 80 ? msg.substring(0, 80) : msg;
-        String gatewayMessage = buildGatewayMessage(skill, msg);
         String payload = normalizePayloadJson(payloadJson);
+        Object payloadObj = null;
+        try {
+            if (payload != null && !payload.isEmpty()) {
+                payloadObj = JSON.readValue(payload, Object.class);
+            }
+        } catch (Exception ignore) {
+            payloadObj = null;
+        }
+        String pname = PersonNameUtil.resolve(personName, msg, payloadObj);
+        String title;
+        if (!pname.isEmpty() && SKILL_PERSON.equals(skill)) {
+            title = "人物公开资料核查：" + pname;
+        } else {
+            title = msg.length() > 80 ? msg.substring(0, 80) : msg;
+        }
+        String gatewayMessage = buildGatewayMessage(skill, msg);
         String uid = normalizeUserId(userId);
 
         xwTaskMapper.insertSession(sessionId, hermesSid, title);
-        xwTaskMapper.insertTask(tid, sessionId, uid, skill, msg);
+        xwTaskMapper.insertTask(tid, sessionId, uid, skill, msg, pname);
         xwTaskMapper.insertUserMessage(sessionId, tid, msg, payload);
 
         hermesGatewayClient.submitChatAsync(hermesSid, tid, gatewayMessage);
@@ -96,6 +119,7 @@ public class TaskCreateService {
         body.put("hermesSessionId", hermesSid);
         body.put("taskId", tid);
         body.put("skillName", skill);
+        body.put("personName", pname);
         body.put("userId", uid);
         body.put("status", "pending");
         body.put("newConversation", Boolean.valueOf(newConversation));

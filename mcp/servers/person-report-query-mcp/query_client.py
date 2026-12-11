@@ -47,7 +47,9 @@ def _parse_json(v: Any, default: Any) -> Any:
 
 
 def _row_to_profile(row: Dict[str, Any]) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
+    out: Dict[str, Any] = {
+        "person_name": str(row.get("person_name") or "").strip(),
+    }
     for f in ARRAY_FIELDS:
         val = _parse_json(row.get(f), [])
         out[f] = val if isinstance(val, list) else []
@@ -117,7 +119,7 @@ def _load_profiles_for_tasks(task_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     placeholders = ",".join(["%s"] * len(task_ids))
     rows = fetch_all(
         f"""
-        SELECT task_id, status, country_region, industry, work_skills,
+        SELECT task_id, person_name, status, country_region, industry, work_skills,
                education_experience, education_level, age_generation,
                public_expression, personality_traits, social_interaction_style,
                social_activity, interests, career_background, business_resources,
@@ -195,8 +197,10 @@ def search_by_tags(
             )
             params.append(value)
         else:
-            # 数组字段：JSON_CONTAINS(col, '"value"')
-            conds.append(f"JSON_CONTAINS(p.`{field}`, %s)")
+            # TaggedValue[]：匹配 $[*].value
+            conds.append(
+                f"JSON_CONTAINS(JSON_EXTRACT(p.`{field}`, '$[*].value'), %s)"
+            )
             params.append(json.dumps(value, ensure_ascii=False))
 
     if not has_explicit_conf and confs:

@@ -171,6 +171,7 @@ def on_post_tool_call(
 
             ctx = {
                 "task_id": xw_task,
+                "person_name": str(row.get("person_name") or "").strip()[:128],
                 "tool_output_id": event_id,
                 "tool_call_id": tcid,
                 "tool_name": normalize_mcp_tool_name(tool_name),
@@ -455,7 +456,7 @@ def _handle_submit_tags(params: Dict[str, Any], **kwargs: Any) -> str:
             # 兼容：直接把 test.json 顶层字段摊在 params 上
             from .tag_dimensions import ARRAY_FIELDS
 
-            keys = set(ARRAY_FIELDS) | {"social_links", "research_evidence"}
+            keys = set(ARRAY_FIELDS) | {"person_name", "social_links", "research_evidence"}
             if keys.intersection(params.keys()):
                 profile = {k: params.get(k) for k in keys if k in params}
         if isinstance(profile, str):
@@ -470,7 +471,11 @@ def _handle_submit_tags(params: Dict[str, Any], **kwargs: Any) -> str:
                 {
                     "ok": False,
                     "error": "profile_required",
-                    "hint": "传入 profile={...}，字段对齐 test.json；无依据填 [] 或空串",
+                    "hint": (
+                        "传入 profile={...}；数组字段为 "
+                        "[{value, source_urls|note}]；无依据填 []；"
+                        "social_links 键为 {url, source_urls|note}"
+                    ),
                     "empty_profile": empty_profile(),
                     "fields": dimensions_payload(),
                 },
@@ -787,9 +792,11 @@ def register(ctx) -> None:
             "name": "xw_submit_tags",
             "description": (
                 "成报前人物画像打标：整份 upsert 到 MySQL xw_tag_person_profile。"
-                "须在输出成报正文之前调用。传入 profile 对象，字段对齐 test.json"
-                "（status/country_region/industry/…/social_links/research_evidence）。"
-                "依据已采公开证据；数组无依据填 []；社媒未认定填 \"\"；禁止硬猜。"
+                "须在输出成报正文之前调用。传入 profile 对象。"
+                "须含 person_name（调研目标主名称）。"
+                "数组字段每条必须是对象 {value, source_urls, note}，禁止纯字符串数组；"
+                "行为/表达类须≥2条具体发文/报道链接+充分note，禁止只贴主页或短句空话；"
+                "空字段填 []。social_links 每键为 {url, source_urls/note}，未认定 url 填空串。"
                 "固定选项见 Skill references/tag-dimensions.md。"
             ),
             "parameters": {
@@ -798,13 +805,10 @@ def register(ctx) -> None:
                     "profile": {
                         "type": "object",
                         "description": (
-                            "人物画像对象（test.json 形状）。"
-                            "含 status、country_region、industry、work_skills、"
-                            "education_experience、education_level、age_generation、"
-                            "public_expression、personality_traits、social_interaction_style、"
-                            "social_activity、interests、career_background、business_resources、"
-                            "public_needs、business_intent、network_experience、"
-                            "social_professional_level、social_links、research_evidence。"
+                            "人物画像对象。必填 person_name。"
+                            "数组字段为 TaggedValue[]："
+                            "[{value, source_urls?, note?, confidence?}]，有值必须带佐证。"
+                            "另含 status、country_region、industry、…、social_links、research_evidence。"
                         ),
                     },
                 },
@@ -812,7 +816,7 @@ def register(ctx) -> None:
             },
         },
         handler=_handle_submit_tags,
-        description="Upsert person profile tags (test.json) for Q&A filtering",
+        description="Upsert person profile tags with per-value evidence",
     )
 
     ctx.register_tool(

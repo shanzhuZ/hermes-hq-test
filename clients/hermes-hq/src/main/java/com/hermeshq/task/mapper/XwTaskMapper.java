@@ -18,7 +18,11 @@ public interface XwTaskMapper {
                    @Param("sessionId") String sessionId,
                    @Param("userId") String userId,
                    @Param("skillName") String skillName,
-                   @Param("userMessage") String userMessage);
+                   @Param("userMessage") String userMessage,
+                   @Param("personName") String personName);
+
+    int updateTaskPersonName(@Param("taskId") String taskId,
+                             @Param("personName") String personName);
 
     int insertUserMessage(@Param("sessionId") String sessionId,
                           @Param("taskId") String taskId,

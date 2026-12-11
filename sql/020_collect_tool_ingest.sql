@@ -6,6 +6,7 @@ USE `hermes-hq-test`;
 CREATE TABLE IF NOT EXISTS collect_profiles (
   id                   BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
   task_id              VARCHAR(64)   NOT NULL COMMENT '关联 xw_chat_task.task_id',
+  name                 VARCHAR(128)  NOT NULL DEFAULT '' COMMENT '调研目标主名称（来自 xw_chat_task.person_name）',
   platform             VARCHAR(32)   NOT NULL COMMENT '平台标识',
   account_id           VARCHAR(128)  NOT NULL COMMENT '平台内账号 ID',
   account_handle       VARCHAR(256)  NULL     COMMENT '账号 @名或自定义 ID',
@@ -29,12 +30,14 @@ CREATE TABLE IF NOT EXISTS collect_profiles (
   UNIQUE KEY uk_task_account (task_id, platform, account_id),
   KEY idx_task (task_id),
   KEY idx_account (platform, account_id),
-  KEY idx_tool_call (tool_call_id)
+  KEY idx_tool_call (tool_call_id),
+  KEY idx_profiles_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人物主页快照（工具映射入库）';
 
 CREATE TABLE IF NOT EXISTS collect_posts (
   id                BIGINT        NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键',
   task_id           VARCHAR(64)   NOT NULL COMMENT '关联任务 ID',
+  name              VARCHAR(128)  NOT NULL DEFAULT '' COMMENT '调研目标主名称（来自 xw_chat_task.person_name）',
   platform          VARCHAR(32)   NOT NULL COMMENT '平台标识',
   account_id        VARCHAR(128)  NOT NULL COMMENT '发文作者账号 ID',
   content_id        VARCHAR(128)  NOT NULL COMMENT '平台内内容唯一 ID',
@@ -61,7 +64,8 @@ CREATE TABLE IF NOT EXISTS collect_posts (
   KEY idx_task (task_id),
   KEY idx_account (platform, account_id),
   KEY idx_published (task_id, published_at),
-  KEY idx_tool_call (tool_call_id)
+  KEY idx_tool_call (tool_call_id),
+  KEY idx_posts_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='发文明细（工具映射入库）';
 
 CREATE TABLE IF NOT EXISTS cross_platform_candidates (

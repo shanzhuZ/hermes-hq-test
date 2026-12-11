@@ -135,6 +135,7 @@ _PLATFORM_ZH = {
 }
 
 _PROFILE_LABELS = {
+    "name": "调研对象",
     "platform": "平台",
     "account_id": "账号ID",
     "account_handle": "账号",
@@ -151,6 +152,7 @@ _PROFILE_LABELS = {
 }
 
 _POST_LABELS = {
+    "name": "调研对象",
     "platform": "平台",
     "account_id": "账号ID",
     "content_id": "内容ID",
@@ -175,6 +177,7 @@ _CANDIDATE_LABELS = {
 }
 
 _PROFILE_ORDER = [
+    "name",
     "platform",
     "account_handle",
     "account_id",
@@ -191,6 +194,7 @@ _PROFILE_ORDER = [
 ]
 
 _POST_ORDER = [
+    "name",
     "platform",
     "account_id",
     "content_type",

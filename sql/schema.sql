@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS xw_chat_task (
   session_id          VARCHAR(64)  NOT NULL,
   user_id             VARCHAR(64)  NULL COMMENT '登录用户ID（hermes_xa_login_info.user_id）',
   skill_name          VARCHAR(64)  NOT NULL COMMENT 'person-public-profile',
+  person_name         VARCHAR(128) NOT NULL DEFAULT '' COMMENT '调研目标主名称（列表短标题用）',
   status              VARCHAR(32)  NOT NULL DEFAULT 'pending' COMMENT 'pending,running,done,failed,cancelled',
   user_message        MEDIUMTEXT   NOT NULL,
   answer_markdown     MEDIUMTEXT   NULL,
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS xw_chat_task (
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_session_created (session_id, created_at),
-  KEY idx_user_created (user_id, created_at)
+  KEY idx_user_created (user_id, created_at),
+  KEY idx_task_person_name (person_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会话内单次任务';
 
 CREATE TABLE IF NOT EXISTS xw_chat_message (
@@ -124,6 +126,7 @@ CREATE TABLE IF NOT EXISTS xw_person_tag (
 CREATE TABLE IF NOT EXISTS xw_tag_person_profile (
   id                         BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
   task_id                    VARCHAR(64)  NOT NULL COMMENT '关联 xw_chat_task.task_id',
+  person_name                VARCHAR(128) NOT NULL DEFAULT '' COMMENT '调研目标主名称',
   status                     JSON         NOT NULL COMMENT '人物状态 string[]',
   country_region             JSON         NOT NULL COMMENT '国家/地区 string[]',
   industry                   JSON         NOT NULL COMMENT '所属行业 string[]',
@@ -147,7 +150,8 @@ CREATE TABLE IF NOT EXISTS xw_tag_person_profile (
   created_at                 DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updated_at                 DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   UNIQUE KEY uk_task (task_id),
-  KEY idx_created (created_at)
+  KEY idx_created (created_at),
+  KEY idx_profile_person_name (person_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人物成报画像标签（test.json 结构）';
 
 CREATE TABLE IF NOT EXISTS xw_qa_turn (

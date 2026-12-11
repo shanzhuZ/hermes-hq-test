@@ -34,6 +34,7 @@ ENUM_OPTIONS: Dict[str, Tuple[str, ...]] = {
 }
 
 FIELD_DESCRIPTIONS: Dict[str, str] = {
+    "person_name": "调研目标主名称",
     "status": "人物状态：活跃/低活跃/不活跃/未知",
     "country_region": "国家/地区",
     "industry": "所属行业",
@@ -75,13 +76,28 @@ def confidences_at_least(min_confidence: str) -> List[str]:
 
 
 def dimensions_payload() -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
+    out: List[Dict[str, Any]] = [
+        {
+            "field": "person_name",
+            "dimension_code": "person_name",
+            "label": FIELD_DESCRIPTIONS["person_name"],
+            "type": "string",
+            "filter_hint": "画像字段；筛人请用任务侧短标题/正文检索，不走 JSON_CONTAINS",
+        }
+    ]
     for code in ARRAY_FIELDS:
         item: Dict[str, Any] = {
             "field": code,
             "dimension_code": code,  # 兼容旧参数名
             "label": FIELD_DESCRIPTIONS.get(code, ""),
-            "type": "string[]",
+            "type": "TaggedValue[]",
+            "item_shape": {
+                "value": "string",
+                "source_urls": "string[]",
+                "note": "string",
+                "confidence": "high|medium|low",
+            },
+            "filter_hint": "筛选时 value 填要匹配的单个中文取值（匹配 $[*].value）",
         }
         if code in ENUM_OPTIONS:
             item["enum"] = list(ENUM_OPTIONS[code])

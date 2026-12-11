@@ -69,9 +69,12 @@ metadata:
 
 ### 成报前打标（`tag` / `xw_submit_tags`）
 
-基于**已采公开证据**提交完整 `profile` 对象（字段对齐 test.json：数组字段 + `social_links` + `research_evidence`），写入 `xw_tag_person_profile`。  
+基于**已采公开证据**提交完整 `profile` 对象，写入 `xw_tag_person_profile`。  
+必填 `person_name`（调研目标主名称）。  
+数组字段每条必须是 `{value, source_urls|note}`（有取值必带佐证）；空字段填 `[]`。  
+`social_links` 每键为 `{url, source_urls|note}`，未认定 `url=""`。  
 **顺序强制：`tag` → `report`（先打标，后成报）**，避免成报 `text_response(stop)` 后会话结束导致 tag 被跳过。  
-详情见 [references/tag-dimensions.md](references/tag-dimensions.md)。无依据填 `[]` / `""`，禁止硬猜。
+详情见 [references/tag-dimensions.md](references/tag-dimensions.md)。禁止硬猜。
 
 ### 运行中追加子节点（`xw_add_phase_steps`）
 
